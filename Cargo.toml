@@ -20,14 +20,16 @@ default = ["ascii", "json", "svg", "std"]
 ascii = []
 json = []
 svg = []
-image = ["dep:image"]
 std = []
+image = ["gif", "png", "webp"]
+gif = ["dep:image", "image/gif"]
+png = ["dep:image", "image/png"]
+webp = ["dep:image", "image/webp"]
 
 [dependencies.image]
 version = "0.25"
 optional = true
 default-features = false
-features = ["gif", "png", "webp"]
 
 [package.metadata.docs.rs]
 all-features = true

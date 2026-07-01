@@ -13,7 +13,8 @@
 //! Features:
 //! - `ascii`: Generate ASCII-art barcodes.
 //! - `json`: Generate JSON barcodes.
-//! - `image`: Generate image-based barcodes.
+//! - `image`: Generate image-based barcodes in every supported format.
+//! - `gif` / `png` / `webp`: Enable a single image format (subset of `image`).
 //! - `svg`: Generate SVG barcodes.
 
 #[cfg(feature = "ascii")]
@@ -22,7 +23,10 @@ pub mod ascii;
 #[cfg(feature = "json")]
 pub mod json;
 
-#[cfg(all(feature = "image", feature = "std"))]
+#[cfg(all(
+    any(feature = "gif", feature = "png", feature = "webp"),
+    feature = "std"
+))]
 pub mod image;
 
 #[cfg(feature = "svg")]

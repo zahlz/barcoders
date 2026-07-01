@@ -33,9 +33,9 @@
 //! * ASCII (feature: `ascii`)
 //! * JSON (feature: `json`)
 //! * SVG (feature: `svg`)
-//! * PNG (feature: `image`)
-//! * GIF (feature: `image`)
-//! * WEBP (feature: `image`)
+//! * PNG (feature: `png` or `image`)
+//! * GIF (feature: `gif` or `image`)
+//! * WEBP (feature: `webp` or `image`)
 //! * Or add your own
 //!
 //! ## Examples
