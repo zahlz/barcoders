@@ -60,7 +60,7 @@ pub fn modulo_10_checksum(data: &[u8], even_start: bool) -> u8 {
 /// Shared test helper used by the symbology unit tests.
 #[cfg(test)]
 #[allow(clippy::cast_lossless)]
-pub(crate) fn collapse_vec(v: &[u8]) -> String {
+pub fn collapse_vec(v: &[u8]) -> String {
     v.iter()
         .map(|d| core::char::from_digit(u32::from(*d), 10).unwrap())
         .collect()

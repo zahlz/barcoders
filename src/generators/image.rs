@@ -143,7 +143,7 @@ impl Image {
             Self::GIF { .. } => ImageFormat::Gif,
             Self::PNG { .. } => ImageFormat::Png,
             Self::WEBP { .. } => ImageFormat::WebP,
-            _ => return Err(Error::Generate),
+            Self::ImageBuffer { .. } => return Err(Error::Generate),
         };
 
         let mut bytes: Vec<u8> = vec![];
@@ -170,9 +170,10 @@ impl Image {
         let barcode = barcode.as_ref();
         let (xdim, height, rotation, bg, fg) = expand_image_variants!(
             *self,
-            {height: h, xdim: x, rotation: r, background: b, foreground: f} => (x, h, r, b.to_rgba(), f.to_rgba()),
+            {height , xdim, rotation, background, foreground} => (xdim, height, rotation, background.to_rgba(), foreground.to_rgba()),
             GIF, PNG, WEBP, ImageBuffer
         );
+        #[allow(clippy::cast_possible_truncation)]
         let width = barcode.len() as u32 * xdim;
         let row_bytes = (width * 4) as usize;
         let mut row = Vec::with_capacity(row_bytes);
@@ -193,7 +194,7 @@ impl Image {
             Rotation::Ninety => img.rotate90(),
             Rotation::OneEighty => img.rotate180(),
             Rotation::TwoSeventy => img.rotate270(),
-            _ => img,
+            Rotation::Zero => img,
         }
     }
 }
