@@ -124,6 +124,11 @@ impl Codabar {
     }
 }
 
+const VALID_CHARS: &[char] = &[
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '/', '.', ':', '+', '$', 'A', 'B', 'C',
+    'D',
+];
+
 impl Parse for Codabar {
     /// Returns the valid length of data acceptable in this type of barcode.
     /// Codabar barcodes are variable-length.
@@ -132,11 +137,8 @@ impl Parse for Codabar {
     }
 
     /// Returns the set of valid characters allowed in this type of barcode.
-    fn valid_chars() -> Vec<char> {
-        vec![
-            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '/', '.', ':', '+', '$', 'A',
-            'B', 'C', 'D',
-        ]
+    fn is_valid_char(c: char) -> bool {
+        VALID_CHARS.contains(&c)
     }
 }
 

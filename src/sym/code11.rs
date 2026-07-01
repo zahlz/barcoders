@@ -123,6 +123,8 @@ impl Code11 {
     }
 }
 
+const VALID_CHARS: &[char] = &['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'];
+
 impl Parse for Code11 {
     /// Returns the valid length of data acceptable in this type of barcode.
     /// Code11 barcodes are variable-length.
@@ -131,9 +133,8 @@ impl Parse for Code11 {
     }
 
     /// Returns the set of valid characters allowed in this type of barcode.
-    fn valid_chars() -> Vec<char> {
-        let (chars, _): (Vec<_>, Vec<_>) = CHARS.iter().copied().unzip();
-        chars
+    fn is_valid_char(c: char) -> bool {
+        VALID_CHARS.contains(&c)
     }
 }
 

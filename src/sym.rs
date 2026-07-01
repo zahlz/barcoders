@@ -32,21 +32,18 @@ use core::iter::Iterator;
 use core::ops::Range;
 
 trait Parse {
-    fn valid_chars() -> Vec<char>;
+    fn is_valid_char(c: char) -> bool;
     fn valid_len() -> Range<usize>;
 
     fn parse(data: &str) -> Result<&str, Error> {
-        let valid_chars = Self::valid_chars();
+        let len = data.chars().count();
         let valid_len = Self::valid_len();
-        let data_len = data.len();
 
-        if data_len < valid_len.start || data_len > valid_len.end {
+        if len < valid_len.start || len > valid_len.end {
             return Err(Error::Length);
         }
 
-        let bad_char = data.chars().find(|&c| !valid_chars.contains(&c));
-
-        match bad_char {
+        match data.chars().find(|&c| !Self::is_valid_char(c)) {
             Some(_) => Err(Error::Character),
             None => Ok(data),
         }

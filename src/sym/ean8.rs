@@ -108,15 +108,15 @@ impl EAN8 {
     }
 }
 
+const VALID_CHARS: &[char] = &['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 impl Parse for EAN8 {
     /// Returns the valid length of data acceptable in this type of barcode.
     fn valid_len() -> Range<usize> {
         7..8
     }
 
-    /// Returns the set of valid characters allowed in this type of barcode.
-    fn valid_chars() -> Vec<char> {
-        (0..10).map(|i| char::from_digit(i, 10).unwrap()).collect()
+    fn is_valid_char(c: char) -> bool {
+        VALID_CHARS.contains(&c)
     }
 }
 
