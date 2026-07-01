@@ -10,7 +10,6 @@
 
 use crate::error::Result;
 use crate::sym::{helpers, FixedLenChecksummed, Parse};
-use core::ops::Range;
 use helpers::Vec;
 
 /// Encoding mappings for EAN barcodes.
@@ -176,10 +175,8 @@ impl FixedLenChecksummed for EAN13 {
 }
 
 impl Parse for EAN13 {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    fn valid_len() -> Range<usize> {
-        12..13
-    }
+    const MIN_LEN: usize = 12;
+    const MAX_LEN: usize = 13;
 
     fn is_valid_char(c: char) -> bool {
         c.is_ascii_digit()

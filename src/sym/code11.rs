@@ -9,7 +9,6 @@
 use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
 use core::iter::once;
-use core::ops::Range;
 use helpers::{vec, Vec};
 
 // Character -> Binary mappings for each of the allowable characters.
@@ -27,6 +26,8 @@ const CHARS: [(char, &[u8]); 11] = [
     ('9', &[1, 1, 0, 1, 0, 1]),
     ('-', &[1, 0, 1, 1, 0, 1]),
 ];
+
+const VALID_CHARS: [char; 11] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'];
 
 // Code11 barcodes must start and end with a special character.
 const GUARD: [u8; 7] = [1, 0, 1, 1, 0, 0, 1];
@@ -125,14 +126,9 @@ impl Code11 {
     }
 }
 
-const VALID_CHARS: &[char] = &['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'];
-
 impl Parse for Code11 {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    /// Code11 barcodes are variable-length.
-    fn valid_len() -> Range<usize> {
-        1..256
-    }
+    const MIN_LEN: usize = 1;
+    const MAX_LEN: usize = 256;
 
     /// Returns the set of valid characters allowed in this type of barcode.
     fn is_valid_char(c: char) -> bool {

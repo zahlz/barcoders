@@ -12,7 +12,6 @@ use super::helpers::Vec;
 use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
 use core::iter::once;
-use core::ops::Range;
 
 // Character -> Binary mappings for each of the 47 allowable character.
 // The special "full-ASCII" characters are represented with (, ), [, ].
@@ -66,7 +65,7 @@ const CHARS: [(char, [u8; 9]); 47] = [
     (']', [1, 0, 0, 1, 1, 0, 0, 1, 0]),
 ];
 
-const VALID_CHARS: &[char] = &[
+const VALID_CHARS: [char; 47] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
     'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '-', '.',
     ' ', '$', '/', '+', '%', '(', ')', '[', ']',
@@ -159,11 +158,8 @@ impl Code93 {
 }
 
 impl Parse for Code93 {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    /// Code93 barcodes are variable-length.
-    fn valid_len() -> Range<usize> {
-        1..256
-    }
+    const MIN_LEN: usize = 1;
+    const MAX_LEN: usize = 256;
 
     fn is_valid_char(c: char) -> bool {
         VALID_CHARS.contains(&c)

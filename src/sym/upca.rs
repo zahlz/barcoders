@@ -7,7 +7,6 @@
 
 use crate::error::Result;
 use crate::sym::{helpers, FixedLenChecksummed, Parse};
-use core::ops::Range;
 use helpers::Vec;
 
 /// Encoding mappings for UPC barcodes.
@@ -123,10 +122,9 @@ impl FixedLenChecksummed for UPCA {
 }
 
 impl Parse for UPCA {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    fn valid_len() -> Range<usize> {
-        11..12
-    }
+    const MIN_LEN: usize = 11;
+    const MAX_LEN: usize = 12;
+
     fn is_valid_char(c: char) -> bool {
         c.is_ascii_digit()
     }

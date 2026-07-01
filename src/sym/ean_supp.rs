@@ -9,7 +9,6 @@
 use crate::error::{Error, Result};
 use crate::sym::ean13::ENCODINGS;
 use crate::sym::{helpers, Parse};
-use core::ops::Range;
 use helpers::{vec, Vec};
 
 const LEFT_GUARD: [u8; 4] = [1, 0, 1, 1];
@@ -127,10 +126,8 @@ impl EANSUPP {
 }
 
 impl Parse for EANSUPP {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    fn valid_len() -> Range<usize> {
-        2..5
-    }
+    const MIN_LEN: usize = 2;
+    const MAX_LEN: usize = 5;
 
     fn is_valid_char(c: char) -> bool {
         c.is_ascii_digit()

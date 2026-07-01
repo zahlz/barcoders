@@ -8,7 +8,6 @@
 
 use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
-use core::ops::Range;
 use helpers::{vec, Vec};
 
 // Character -> Binary mappings for each of the 43 allowable character.
@@ -58,7 +57,7 @@ const CHARS: [(char, [u8; 12]); 43] = [
     ('%', [1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
 ];
 
-const VALID_CHARS: &[char] = &[
+const VALID_CHARS: [char; 43] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I',
     'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', '-', '.',
     ' ', '$', '/', '+', '%',
@@ -138,9 +137,8 @@ impl Code39 {
 }
 
 impl Parse for Code39 {
-    fn valid_len() -> Range<usize> {
-        1..256
-    }
+    const MIN_LEN: usize = 1;
+    const MAX_LEN: usize = 256;
 
     fn is_valid_char(c: char) -> bool {
         VALID_CHARS.contains(&c)

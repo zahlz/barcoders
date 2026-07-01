@@ -29,17 +29,17 @@ use alloc::vec::Vec;
 
 use crate::error::Error;
 use core::iter::Iterator;
-use core::ops::Range;
 
 trait Parse {
+    const MIN_LEN: usize;
+    const MAX_LEN: usize;
+
     fn is_valid_char(c: char) -> bool;
-    fn valid_len() -> Range<usize>;
 
     fn parse(data: &str) -> Result<&str, Error> {
         let len = data.chars().count();
-        let valid_len = Self::valid_len();
 
-        if len < valid_len.start || len > valid_len.end {
+        if len < Self::MIN_LEN || len > Self::MAX_LEN {
             return Err(Error::Length);
         }
 

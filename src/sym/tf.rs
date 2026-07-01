@@ -11,7 +11,6 @@ use crate::error::{Error, Result};
 use crate::sym::helpers;
 use crate::sym::Parse;
 use core::char;
-use core::ops::Range;
 use helpers::{vec, Vec};
 
 #[rustfmt::skip]
@@ -148,11 +147,8 @@ impl TF {
 }
 
 impl Parse for TF {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    /// 2-of-5 barcodes are variable-length.
-    fn valid_len() -> Range<usize> {
-        1..256
-    }
+    const MIN_LEN: usize = 1;
+    const MAX_LEN: usize = 256;
 
     fn is_valid_char(c: char) -> bool {
         c.is_ascii_digit()

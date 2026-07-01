@@ -10,7 +10,6 @@
 use super::helpers::Vec;
 use crate::error::{Error, Result};
 use crate::sym::Parse;
-use core::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unit {
@@ -35,7 +34,10 @@ enum Unit {
     C,
     D,
 }
-
+const VALID_CHARS: [char; 20] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '/', '.', ':', '+', '$', 'A', 'B', 'C',
+    'D',
+];
 impl Unit {
     const fn pattern(self) -> &'static [u8] {
         match self {
@@ -126,17 +128,9 @@ impl Codabar {
     }
 }
 
-const VALID_CHARS: &[char] = &[
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '/', '.', ':', '+', '$', 'A', 'B', 'C',
-    'D',
-];
-
 impl Parse for Codabar {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    /// Codabar barcodes are variable-length.
-    fn valid_len() -> Range<usize> {
-        1..256
-    }
+    const MIN_LEN: usize = 1;
+    const MAX_LEN: usize = 256;
 
     /// Returns the set of valid characters allowed in this type of barcode.
     fn is_valid_char(c: char) -> bool {

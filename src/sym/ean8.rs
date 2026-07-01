@@ -6,7 +6,6 @@
 use crate::error::Result;
 use crate::sym::ean13::{ENCODINGS, LEFT_GUARD, MIDDLE_GUARD, RIGHT_GUARD};
 use crate::sym::{helpers, FixedLenChecksummed, Parse};
-use core::ops::Range;
 use helpers::Vec;
 
 /// The EAN-8 barcode type.
@@ -94,10 +93,8 @@ impl FixedLenChecksummed for EAN8 {
 }
 
 impl Parse for EAN8 {
-    /// Returns the valid length of data acceptable in this type of barcode.
-    fn valid_len() -> Range<usize> {
-        7..8
-    }
+    const MIN_LEN: usize = 7;
+    const MAX_LEN: usize = 8;
 
     fn is_valid_char(c: char) -> bool {
         c.is_ascii_digit()
