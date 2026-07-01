@@ -10,7 +10,12 @@ pub use std::vec::Vec;
 /// Joins and flattens the given slice of &[u8] slices into a Vec<u8>.
 /// TODO: Work out how to use `join_iters` with slices and then remove this function.
 pub fn join_slices(slices: &[&[u8]]) -> Vec<u8> {
-    slices.iter().flat_map(|b| b.iter()).copied().collect()
+    let total: usize = slices.iter().map(|s| s.len()).sum();
+    let mut out = Vec::with_capacity(total);
+    for s in slices {
+        out.extend_from_slice(s);
+    }
+    out
 }
 
 /// Joins and flattens the given iterator of iterables into a Vec<u8>.

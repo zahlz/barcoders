@@ -133,22 +133,26 @@ image_variants![
 
 impl Image {
     /// Returns a new GIF with default values.
-    pub fn gif(height: u32) -> Image {
+    #[must_use]
+    pub const fn gif(height: u32) -> Self {
         image_defaults!(GIF, height)
     }
 
     /// Returns a new PNG with default values.
-    pub fn png(height: u32) -> Image {
+    #[must_use]
+    pub const fn png(height: u32) -> Self {
         image_defaults!(PNG, height)
     }
 
     /// Returns a new WEBP with default values.
-    pub fn webp(height: u32) -> Image {
+    #[must_use]
+    pub const fn webp(height: u32) -> Self {
         image_defaults!(WEBP, height)
     }
 
-    /// Returns a new ImageBuffer with default values.
-    pub fn image_buffer(height: u32) -> Image {
+    /// Returns a new `ImageBuffer` with default values.
+    #[must_use]
+    pub const fn image_buffer(height: u32) -> Self {
         image_defaults!(ImageBuffer, height)
     }
 
@@ -156,9 +160,9 @@ impl Image {
     /// an error message.
     pub fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<Vec<u8>> {
         let format = match *self {
-            Image::GIF { .. } => ImageFormat::Gif,
-            Image::PNG { .. } => ImageFormat::Png,
-            Image::WEBP { .. } => ImageFormat::WebP,
+            Self::GIF { .. } => ImageFormat::Gif,
+            Self::PNG { .. } => ImageFormat::Png,
+            Self::WEBP { .. } => ImageFormat::WebP,
             _ => return Err(Error::Generate),
         };
 
@@ -166,12 +170,12 @@ impl Image {
         let img = self.place_pixels(&barcode);
 
         match img.write_to(&mut Cursor::new(&mut bytes), format) {
-            Ok(_) => Ok(bytes),
+            Ok(()) => Ok(bytes),
             _ => Err(Error::Generate),
         }
     }
 
-    /// Generates the given barcode to an image::ImageBuffer. Returns a `Result<ImageBuffer<Rgba<u8>, Vec<u8>>, Error>`
+    /// Generates the given barcode to an `image::ImageBuffer`. Returns a `Result<ImageBuffer<Rgba<u8>, Vec<u8>>, Error>`
     /// of the encoded bytes or an error message.
     pub fn generate_buffer<T: AsRef<[u8]>>(
         self,
@@ -201,7 +205,6 @@ impl Image {
                 }
             }
         }
-
         let img = ImageRgba8(buffer);
 
         match rotation {
@@ -236,13 +239,13 @@ mod tests {
     const WRITE_TO_FILE: bool = true;
 
     fn open_file(name: &'static str) -> File {
-        File::create(&Path::new(&format!("{}/{}", TEST_DATA_BASE, name)[..])).unwrap()
+        File::create(Path::new(&format!("{TEST_DATA_BASE}/{name}")[..])).unwrap()
     }
 
     fn write_file(bytes: &[u8], file: &'static str) {
         let path = open_file(file);
         let mut writer = BufWriter::new(path);
-        writer.write(bytes).unwrap();
+        writer.write_all(bytes).unwrap();
     }
 
     #[test]
@@ -409,7 +412,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = png.generate(&code39.encode()[..]).unwrap();
+        let generated = png.generate(&code39.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code39.png");
@@ -432,7 +435,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = gif.generate(&code39.encode()[..]).unwrap();
+        let generated = gif.generate(&code39.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code39.gif");
@@ -455,7 +458,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = gif.generate(&code39.encode()[..]).unwrap();
+        let generated = gif.generate(&code39.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code39_180.gif");
@@ -478,7 +481,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = png.generate(&code93.encode()[..]).unwrap();
+        let generated = png.generate(&code93.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code93.png");
@@ -501,7 +504,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = gif.generate(&code93.encode()[..]).unwrap();
+        let generated = gif.generate(&code93.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code93.gif");
@@ -524,7 +527,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = gif.generate(&code93.encode()[..]).unwrap();
+        let generated = gif.generate(&code93.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code93_180.gif");
@@ -547,7 +550,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = png.generate(&code11.encode()[..]).unwrap();
+        let generated = png.generate(&code11.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code11.png");
@@ -570,7 +573,7 @@ mod tests {
                 rgba: [255, 255, 255, 255],
             },
         };
-        let generated = gif.generate(&code11.encode()[..]).unwrap();
+        let generated = gif.generate(&code11.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code11.gif");

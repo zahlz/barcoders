@@ -16,7 +16,7 @@ exclude = [
 ]
 
 [features]
-default = ["ascii", "json", "svg", "std"]
+default = ["ascii", "json", "svg", "std", "image"]
 ascii = []
 json = []
 svg = []
