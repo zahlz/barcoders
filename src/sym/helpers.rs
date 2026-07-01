@@ -1,16 +1,16 @@
 #[cfg(not(feature = "std"))]
-pub(crate) use alloc::vec;
+pub use alloc::vec;
 #[cfg(not(feature = "std"))]
-pub(crate) use alloc::vec::Vec;
+pub use alloc::vec::Vec;
 #[cfg(feature = "std")]
-pub(crate) use std::vec;
+pub use std::vec;
 #[cfg(feature = "std")]
-pub(crate) use std::vec::Vec;
+pub use std::vec::Vec;
 
 /// Joins and flattens the given slice of &[u8] slices into a Vec<u8>.
-/// TODO: Work out how to use join_iters with slices and then remove this function.
+/// TODO: Work out how to use `join_iters` with slices and then remove this function.
 pub fn join_slices(slices: &[&[u8]]) -> Vec<u8> {
-    slices.iter().flat_map(|b| b.iter()).cloned().collect()
+    slices.iter().flat_map(|b| b.iter()).copied().collect()
 }
 
 /// Joins and flattens the given iterator of iterables into a Vec<u8>.
@@ -18,7 +18,7 @@ pub fn join_iters<'a, T: Iterator>(iters: T) -> Vec<u8>
 where
     T::Item: IntoIterator<Item = &'a u8>,
 {
-    iters.flat_map(|b| b.into_iter()).cloned().collect()
+    iters.flat_map(IntoIterator::into_iter).copied().collect()
 }
 
 /// Calculates the checksum digit using a modulo-10 weighting algorithm.

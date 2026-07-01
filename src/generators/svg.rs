@@ -59,22 +59,25 @@ pub struct Color {
 
 impl Color {
     /// Constructor.
-    pub fn new(rgba: [u8; 4]) -> Color {
-        Color { rgba }
+    #[must_use]
+    pub const fn new(rgba: [u8; 4]) -> Self {
+        Self { rgba }
     }
 
     /// Constructor for black (#000000).
-    pub fn black() -> Color {
-        Color::new([0, 0, 0, 255])
+    #[must_use]
+    pub const fn black() -> Self {
+        Self::new([0, 0, 0, 255])
     }
 
     /// Constructor for white (#FFFFFF).
-    pub fn white() -> Color {
-        Color::new([255, 255, 255, 255])
+    #[must_use]
+    pub const fn white() -> Self {
+        Self::new([255, 255, 255, 255])
     }
 
     fn to_opacity(self) -> String {
-        format!("{:.*}", 2, (self.rgba[3] as f64 / 255.0))
+        format!("{:.*}", 2, (f64::from(self.rgba[3]) / 255.0))
     }
 }
 
@@ -101,13 +104,14 @@ pub struct SVG {
     /// The RGBA color for the foreground.
     pub background: Color,
     /// The XML namespace
-    pub xmlns: Option<String> 
+    pub xmlns: Option<String>,
 }
 
 impl SVG {
     /// Returns a new SVG with default values.
-    pub fn new(height: u32) -> SVG {
-        SVG {
+    #[must_use]
+    pub const fn new(height: u32) -> Self {
+        Self {
             height,
             xdim: 1,
             foreground: Color {
@@ -116,31 +120,35 @@ impl SVG {
             background: Color {
                 rgba: [255, 255, 255, 255],
             },
-            xmlns: None 
+            xmlns: None,
         }
     }
 
     /// Set the xml namespace (xmlns) of the SVG
+    #[must_use]
     pub fn xmlns(mut self, xmlns_uri: String) -> Self {
         self.xmlns = Some(xmlns_uri);
         self
     }
 
     /// Set the x dimensional bar width
-    pub fn xdim(mut self, xdim: u32) -> Self {
+    #[must_use]
+    pub const fn xdim(mut self, xdim: u32) -> Self {
         self.xdim = xdim;
         self
     }
 
     /// Set the foreground (bar) color
-    pub fn foreground(mut self, color: Color) -> Self {
+    #[must_use]
+    pub const fn foreground(mut self, color: Color) -> Self {
         self.foreground = color;
         self
     }
 
     /// Set the background color
-    pub fn background(mut self, color: Color) -> Self {
-        self.background= color;
+    #[must_use]
+    pub const fn background(mut self, color: Color) -> Self {
+        self.background = color;
         self
     }
 
@@ -151,8 +159,8 @@ impl SVG {
         };
 
         let opacity = match &fill.to_opacity()[..] {
-            "1.00" | "1" => "".to_string(),
-            o => format!(" fill-opacity=\"{}\" ", o),
+            "1.00" | "1" => String::new(),
+            o => format!(" fill-opacity=\"{o}\" "),
         };
 
         format!(
@@ -167,6 +175,7 @@ impl SVG {
 
     /// Generates the given barcode. Returns a `Result<String, Error>` of the SVG data or an
     /// error message.
+    #[allow(clippy::cast_possible_truncation)]
     pub fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
         let barcode = barcode.as_ref();
         let width = (barcode.len() as u32) * self.xdim;
@@ -177,10 +186,10 @@ impl SVG {
             .map(|(i, &n)| self.rect(n, i as u32 * self.xdim, self.xdim))
             .collect();
 
-        let xmlns = match &self.xmlns {
-            Some(xmlns) => format!("xmlns=\"{xmlns}\" "),
-            None => "".to_string() 
-        };
+        let xmlns = self
+            .xmlns
+            .as_deref()
+            .map_or_else(String::new, |xmlns| format!("xmlns=\"{xmlns}\" "));
 
         Ok(format!(
             "<svg version=\"1.1\" {x}viewBox=\"0 0 {w} {h}\">{s}{r}</svg>",
@@ -221,7 +230,7 @@ mod tests {
     fn write_file(data: &str, file: &'static str) {
         let path = open_file(file);
         let mut writer = BufWriter::new(path);
-        writer.write(data.as_bytes()).unwrap();
+        writer.write_all(data.as_bytes()).unwrap();
     }
 
     #[cfg(not(feature = "std"))]
@@ -229,7 +238,7 @@ mod tests {
 
     #[cfg(feature = "std")]
     fn open_file(name: &'static str) -> File {
-        File::create(&Path::new(&format!("{}/{}", TEST_DATA_BASE, name)[..])).unwrap()
+        File::create(Path::new(&format!("{TEST_DATA_BASE}/{name}")[..])).unwrap()
     }
 
     #[test]
@@ -257,7 +266,7 @@ mod tests {
             foreground: Color {
                 rgba: [0, 0, 255, 255],
             },
-            xmlns: None
+            xmlns: None,
         };
         let generated = svg.generate(&ean13.encode()[..]).unwrap();
 
@@ -280,7 +289,7 @@ mod tests {
             foreground: Color {
                 rgba: [0, 0, 255, 128],
             },
-            xmlns: None
+            xmlns: None,
         };
         let generated = svg.generate(&ean13.encode()[..]).unwrap();
 
@@ -308,7 +317,7 @@ mod tests {
     fn code39_as_svg() {
         let code39 = Code39::new("IGOT99PROBLEMS").unwrap();
         let svg = SVG::new(80).xmlns("http://www.w3.org/2000/svg".to_string());
-        let generated = svg.generate(&code39.encode()[..]).unwrap();
+        let generated = svg.generate(&code39.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code39.svg");
@@ -321,7 +330,7 @@ mod tests {
     fn code93_as_svg() {
         let code93 = Code93::new("IGOT99PROBLEMS").unwrap();
         let svg = SVG::new(80).xmlns("http://www.w3.org/2000/svg".to_string());
-        let generated = svg.generate(&code93.encode()[..]).unwrap();
+        let generated = svg.generate(&code93.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code93.svg");
@@ -377,7 +386,7 @@ mod tests {
             xdim: 1,
             background: Color::black(),
             foreground: Color::white(),
-            xmlns: None
+            xmlns: None,
         };
         let generated = svg.generate(&itf.encode()[..]).unwrap();
 
@@ -396,9 +405,9 @@ mod tests {
             xdim: 1,
             background: Color::black(),
             foreground: Color::white(),
-            xmlns: None
+            xmlns: None,
         };
-        let generated = svg.generate(&code11.encode()[..]).unwrap();
+        let generated = svg.generate(&code11.encode().unwrap()[..]).unwrap();
 
         if WRITE_TO_FILE {
             write_file(&generated[..], "code11.svg");

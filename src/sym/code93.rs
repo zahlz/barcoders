@@ -9,7 +9,7 @@
 //! mode.
 
 use super::helpers::{vec, Vec};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
 use core::ops::Range;
 
@@ -76,19 +76,19 @@ pub struct Code93(Vec<char>);
 impl Code93 {
     /// Creates a new barcode.
     /// Returns Result<Code93, Error> indicating parse success.
-    pub fn new<T: AsRef<str>>(data: T) -> Result<Code93> {
-        Code93::parse(data.as_ref()).map(|d| Code93(d.chars().collect()))
+    pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
+        Self::parse(data.as_ref()).map(|d| Self(d.chars().collect()))
     }
 
-    fn char_encoding(&self, c: char) -> [u8; 9] {
+    fn char_encoding(c: char) -> Result<[u8; 9]> {
         match CHARS.iter().find(|&ch| ch.0 == c) {
-            Some(&(_, enc)) => enc,
-            None => panic!("Unknown char: {}", c),
+            Some(&(_, enc)) => Ok(enc),
+            None => Err(Error::Character),
         }
     }
 
     /// Calculates a checksum character using a weighted modulo-47 algorithm.
-    fn checksum_char(&self, data: &[char], weight_threshold: usize) -> Option<char> {
+    fn checksum_char(data: &[char], weight_threshold: usize) -> Option<char> {
         let get_char_pos = |&c| CHARS.iter().position(|t| t.0 == c).unwrap();
         let weight = |i| match (data.len() - i) % weight_threshold {
             0 => weight_threshold,
@@ -104,7 +104,7 @@ impl Code93 {
 
     /// Calculates the C checksum character using a weighted modulo-47 algorithm.
     fn c_checksum_char(&self) -> Option<char> {
-        self.checksum_char(&self.0, 20)
+        Self::checksum_char(&self.0, 20)
     }
 
     /// Calculates the K checksum character using a weighted modulo-47 algorithm.
@@ -112,14 +112,14 @@ impl Code93 {
         let mut data: Vec<char> = self.0.clone();
         data.push(c_checksum);
 
-        self.checksum_char(&data, 15)
+        Self::checksum_char(&data, 15)
     }
 
-    fn push_encoding(&self, into: &mut Vec<u8>, from: [u8; 9]) {
-        into.extend(from.iter().cloned());
+    fn push_encoding(into: &mut Vec<u8>, from: [u8; 9]) {
+        into.extend(from.iter().copied());
     }
 
-    fn payload(&self) -> Vec<u8> {
+    fn payload(&self) -> Result<Vec<u8>> {
         let mut enc = vec![];
         let c_checksum = self.c_checksum_char().expect("Cannot compute checksum C");
         let k_checksum = self
@@ -127,36 +127,38 @@ impl Code93 {
             .expect("Cannot compute checksum K");
 
         for &c in &self.0 {
-            self.push_encoding(&mut enc, self.char_encoding(c));
+            Self::push_encoding(&mut enc, Self::char_encoding(c)?);
         }
 
         // Checksums.
-        self.push_encoding(&mut enc, self.char_encoding(c_checksum));
-        self.push_encoding(&mut enc, self.char_encoding(k_checksum));
+        Self::push_encoding(&mut enc, Self::char_encoding(c_checksum)?);
+        Self::push_encoding(&mut enc, Self::char_encoding(k_checksum)?);
 
-        enc
+        Ok(enc)
     }
 
     /// Encodes the barcode.
     /// Returns a Vec<u8> of encoded binary digits.
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> Result<Vec<u8>> {
         let guard = &GUARD[..];
         let terminator = &TERMINATOR[..];
 
-        helpers::join_slices(&[guard, &self.payload()[..], guard, terminator][..])
+        Ok(helpers::join_slices(
+            &[guard, &self.payload()?[..], guard, terminator][..],
+        ))
     }
 }
 
 impl Parse for Code93 {
     /// Returns the valid length of data acceptable in this type of barcode.
     /// Code93 barcodes are variable-length.
-    fn valid_len() -> Range<u32> {
+    fn valid_len() -> Range<usize> {
         1..256
     }
 
     /// Returns the set of valid characters allowed in this type of barcode.
     fn valid_chars() -> Vec<char> {
-        let (chars, _): (Vec<_>, Vec<_>) = CHARS.iter().cloned().unzip();
+        let (chars, _): (Vec<_>, Vec<_>) = CHARS.iter().copied().unzip();
         chars
     }
 }
@@ -169,8 +171,10 @@ mod tests {
     use alloc::string::String;
     use core::char;
 
-    fn collapse_vec(v: Vec<u8>) -> String {
-        let chars = v.iter().map(|d| char::from_digit(*d as u32, 10).unwrap());
+    fn collapse_vec(v: &[u8]) -> String {
+        let chars = v
+            .iter()
+            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
         chars.collect()
     }
 
@@ -196,15 +200,15 @@ mod tests {
         let code933 = Code93::new("99").unwrap();
         let code934 = Code93::new("1111111111111111111111").unwrap();
 
-        assert_eq!(collapse_vec(code931.encode()), "1010111101101001101100100101101011001101001101000010101010000101011101101001000101010111101");
+        assert_eq!(collapse_vec(&code931.encode().unwrap()), "1010111101101001101100100101101011001101001101000010101010000101011101101001000101010111101");
         assert_eq!(
-            collapse_vec(code932.encode()),
+            collapse_vec(&code932.encode().unwrap()),
             "1010111101100010101010110001101010001010011001001011001010011001010111101"
         );
         assert_eq!(
-            collapse_vec(code933.encode()),
+            collapse_vec(&code933.encode().unwrap()),
             "1010111101000010101000010101101100101000101101010111101"
         );
-        assert_eq!(collapse_vec(code934.encode()), "1010111101010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001000101101110010101010111101");
+        assert_eq!(collapse_vec(&code934.encode().unwrap()), "1010111101010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001010010001000101101110010101010111101");
     }
 }

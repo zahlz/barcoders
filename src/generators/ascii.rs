@@ -8,7 +8,7 @@
 use crate::error::Result;
 #[cfg(not(feature = "std"))]
 use alloc::string::String;
-use core::iter::repeat;
+use std::iter::repeat_n;
 
 /// The ASCII barcode generator type.
 #[derive(Copy, Clone, Debug)]
@@ -31,8 +31,9 @@ impl Default for ASCII {
 
 impl ASCII {
     /// Returns a new ASCII with default values.
-    pub fn new() -> ASCII {
-        ASCII {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
             height: 10,
             xdim: 1,
         }
@@ -41,7 +42,7 @@ impl ASCII {
     fn generate_row(&self, barcode: &[u8]) -> String {
         barcode
             .iter()
-            .flat_map(|&d| repeat(CHARS[d as usize]).take(self.xdim))
+            .flat_map(|&d| repeat_n(CHARS[d as usize], self.xdim))
             .collect()
     }
 
@@ -160,7 +161,7 @@ mod tests {
     fn code_39_as_ascii() {
         let code39 = Code39::new("TEST8052").unwrap();
         let ascii = ASCII::new();
-        let generated = ascii.generate(&code39.encode()[..]).unwrap();
+        let generated = ascii.generate(&code39.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated,
 "
@@ -181,7 +182,7 @@ mod tests {
     fn code_39_as_ascii_small_height_double_weight() {
         let code39 = Code39::new("1234").unwrap();
         let ascii = ASCII { height: 7, xdim: 2 };
-        let generated = ascii.generate(&code39.encode()[..]).unwrap();
+        let generated = ascii.generate(&code39.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated,
 "
@@ -355,7 +356,7 @@ mod tests {
     fn code_93_as_ascii() {
         let code93 = Code93::new("TEST93").unwrap();
         let ascii = ASCII::new();
-        let generated = ascii.generate(&code93.encode()[..]).unwrap();
+        let generated = ascii.generate(&code93.encode().unwrap()[..]).unwrap();
 
         assert_eq!(
             generated,
@@ -379,7 +380,7 @@ mod tests {
     fn code_93_as_ascii_small_height_double_weight() {
         let code93 = Code93::new("TEST93").unwrap();
         let ascii = ASCII { height: 7, xdim: 2 };
-        let generated = ascii.generate(&code93.encode()[..]).unwrap();
+        let generated = ascii.generate(&code93.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated,
 "
@@ -397,7 +398,7 @@ mod tests {
     fn code_11_as_ascii() {
         let code11 = Code11::new("12-9").unwrap();
         let ascii = ASCII::new();
-        let generated = ascii.generate(&code11.encode()[..]).unwrap();
+        let generated = ascii.generate(&code11.encode().unwrap()[..]).unwrap();
 
         assert_eq!(
             generated,

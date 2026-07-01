@@ -6,7 +6,7 @@
 //! popular in non-retail environments. It was one of the first symbologies to support encoding
 //! of the ASCII alphabet.
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
 use core::ops::Range;
 use helpers::{vec, Vec};
@@ -70,8 +70,8 @@ pub struct Code39 {
 }
 
 impl Code39 {
-    fn init(data: &str, checksum: bool) -> Result<Code39> {
-        Code39::parse(data).map(|d| Code39 {
+    fn init(data: &str, checksum: bool) -> Result<Self> {
+        Self::parse(data).map(|d| Self {
             data: d.chars().collect(),
             checksum,
         })
@@ -79,14 +79,14 @@ impl Code39 {
 
     /// Creates a new barcode.
     /// Returns Result<Code39, Error> indicating parse success.
-    pub fn new<T: AsRef<str>>(data: T) -> Result<Code39> {
-        Code39::init(data.as_ref(), false)
+    pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
+        Self::init(data.as_ref(), false)
     }
 
     /// Creates a new barcode with an appended check-digit, calculated using modulo-43..
     /// Returns Result<Code39, Error> indicating parse success.
-    pub fn with_checksum<T: AsRef<str>>(data: T) -> Result<Code39> {
-        Code39::init(data.as_ref(), true)
+    pub fn with_checksum<T: AsRef<str>>(data: T) -> Result<Self> {
+        Self::init(data.as_ref(), true)
     }
 
     /// Calculates the checksum character using a modulo-43 algorithm.
@@ -98,57 +98,57 @@ impl Code39 {
         CHARS.get(index).map(|&(c, _)| c)
     }
 
-    fn checksum_encoding(&self) -> [u8; 12] {
-        match self.checksum_char() {
-            Some(c) => self.char_encoding(c),
-            None => panic!("Cannot compute checksum"),
-        }
+    fn checksum_encoding(&self) -> Result<[u8; 12]> {
+        self.checksum_char()
+            .map_or(Err(Error::Checksum), Self::char_encoding)
     }
 
-    fn char_encoding(&self, c: char) -> [u8; 12] {
+    fn char_encoding(c: char) -> Result<[u8; 12]> {
         match CHARS.iter().find(|&ch| ch.0 == c) {
-            Some(&(_, enc)) => enc,
-            None => panic!("Unknown char: {}", c),
+            Some(&(_, enc)) => Ok(enc),
+            None => Err(Error::Character),
         }
     }
 
     // Encoded characters are separated by a single "narrow" bar in
     // Code39 barcodes.
-    fn push_encoding(&self, into: &mut Vec<u8>, from: [u8; 12]) {
-        into.extend(from.iter().cloned());
+    fn push_encoding(into: &mut Vec<u8>, from: [u8; 12]) {
+        into.extend(from.iter().copied());
         into.push(0);
     }
 
-    fn payload(&self) -> Vec<u8> {
+    fn payload(&self) -> Result<Vec<u8>> {
         let mut enc = vec![0];
 
         for c in &self.data {
-            self.push_encoding(&mut enc, self.char_encoding(*c));
+            Self::push_encoding(&mut enc, Self::char_encoding(*c)?);
         }
 
         if self.checksum {
-            self.push_encoding(&mut enc, self.checksum_encoding());
+            Self::push_encoding(&mut enc, self.checksum_encoding()?);
         }
 
-        enc
+        Ok(enc)
     }
 
     /// Encodes the barcode.
     /// Returns a Vec<u8> of binary digits.
-    pub fn encode(&self) -> Vec<u8> {
+    pub fn encode(&self) -> Result<Vec<u8>> {
         let guard = &GUARD[..];
 
-        helpers::join_slices(&[guard, &self.payload()[..], guard][..])
+        Ok(helpers::join_slices(
+            &[guard, &self.payload()?[..], guard][..],
+        ))
     }
 }
 
 impl Parse for Code39 {
-    fn valid_len() -> Range<u32> {
+    fn valid_len() -> Range<usize> {
         1..256
     }
 
     fn valid_chars() -> Vec<char> {
-        let (chars, _): (Vec<_>, Vec<_>) = CHARS.iter().cloned().unzip();
+        let (chars, _): (Vec<_>, Vec<_>) = CHARS.iter().copied().unzip();
         chars
     }
 }
@@ -161,8 +161,10 @@ mod tests {
     use alloc::string::String;
     use core::char;
 
-    fn collapse_vec(v: Vec<u8>) -> String {
-        let chars = v.iter().map(|d| char::from_digit(*d as u32, 10).unwrap());
+    fn collapse_vec(v: &[u8]) -> String {
+        let chars = v
+            .iter()
+            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
         chars.collect()
     }
 
@@ -194,11 +196,11 @@ mod tests {
         let code393 = Code39::new("TEST8052").unwrap();
 
         assert_eq!(
-            collapse_vec(code391.encode()),
+            collapse_vec(&code391.encode().unwrap()),
             "10010110110101101001010110101100101011011011001010101010011010110100101101101"
         );
-        assert_eq!(collapse_vec(code392.encode()), "100101101101010110010110101101001011010110110010101011010101100101010110010110110100110101011010010101101011001010110100101101101");
-        assert_eq!(collapse_vec(code393.encode()), "100101101101010101101100101101011001010101101011001010101101100101101001011010101001101101011010011010101011001010110100101101101");
+        assert_eq!(collapse_vec(&code392.encode().unwrap()), "100101101101010110010110101101001011010110110010101011010101100101010110010110110100110101011010010101101011001010110100101101101");
+        assert_eq!(collapse_vec(&code393.encode().unwrap()), "100101101101010101101100101101011001010101101011001010101101100101101001011010101001101101011010011010101011001010110100101101101");
     }
 
     #[test]
@@ -206,7 +208,7 @@ mod tests {
         let code391 = Code39::with_checksum("1234").unwrap();
         let code392 = Code39::with_checksum("983RD512").unwrap();
 
-        assert_eq!(collapse_vec(code391.encode()), "100101101101011010010101101011001010110110110010101010100110101101101010010110100101101101");
-        assert_eq!(collapse_vec(code392.encode()), "1001011011010101100101101011010010110101101100101010110101011001010101100101101101001101010110100101011010110010101101011011010010100101101101");
+        assert_eq!(collapse_vec(&code391.encode().unwrap()), "100101101101011010010101101011001010110110110010101010100110101101101010010110100101101101");
+        assert_eq!(collapse_vec(&code392.encode().unwrap()), "1001011011010101100101101011010010110101101100101010110101011001010101100101101101001101010110100101011010110010101101011011010010100101101101");
     }
 }

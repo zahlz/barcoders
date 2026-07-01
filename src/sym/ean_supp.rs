@@ -51,16 +51,17 @@ impl EANSUPP {
     /// Returns Result<EANSUPP, Error> indicating parse success.
     /// Either a EAN2 or EAN5 variant will be returned depending on
     /// the length of `data`.
-    pub fn new<T: AsRef<str>>(data: T) -> Result<EANSUPP> {
-        EANSUPP::parse(data.as_ref()).and_then(|d| {
+    pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
+        Self::parse(data.as_ref()).and_then(|d| {
+            #[allow(clippy::cast_possible_truncation)]
             let digits: Vec<u8> = d
                 .chars()
-                .map(|c| c.to_digit(10).expect("Unknown character") as u8)
-                .collect();
+                .map(|c| c.to_digit(10).map(|n| n as u8).ok_or(Error::Character))
+                .collect::<Result<Vec<u8>>>()?;
 
             match digits.len() {
-                2 => Ok(EANSUPP::EAN2(digits)),
-                5 => Ok(EANSUPP::EAN5(digits)),
+                2 => Ok(Self::EAN2(digits)),
+                5 => Ok(Self::EAN5(digits)),
                 _ => Err(Error::Length),
             }
         })
@@ -68,11 +69,11 @@ impl EANSUPP {
 
     fn raw_data(&self) -> &[u8] {
         match *self {
-            EANSUPP::EAN2(ref d) | EANSUPP::EAN5(ref d) => &d[..],
+            Self::EAN2(ref d) | Self::EAN5(ref d) => &d[..],
         }
     }
 
-    fn char_encoding(&self, side: usize, d: u8) -> [u8; 7] {
+    const fn char_encoding(side: usize, d: u8) -> [u8; 7] {
         ENCODINGS[side][d as usize]
     }
 
@@ -98,11 +99,11 @@ impl EANSUPP {
 
     fn parity(&self) -> [usize; 5] {
         match *self {
-            EANSUPP::EAN2(ref d) => {
+            Self::EAN2(ref d) => {
                 let modulo = ((d[0] * 10) + d[1]) % 4;
                 EAN2_PARITY[modulo as usize]
             }
-            EANSUPP::EAN5(ref _d) => {
+            Self::EAN5(ref _d) => {
                 let check = self.checksum_digit() as usize;
                 EAN5_PARITY[check]
             }
@@ -115,7 +116,7 @@ impl EANSUPP {
             .raw_data()
             .iter()
             .zip(self.parity().iter())
-            .map(|(d, s)| self.char_encoding(*s, *d))
+            .map(|(d, s)| Self::char_encoding(*s, *d))
             .collect();
 
         for (i, d) in slices.iter().enumerate() {
@@ -124,7 +125,7 @@ impl EANSUPP {
                 p.push(1);
             }
 
-            p.extend(d.iter().cloned());
+            p.extend(d.iter().copied());
         }
 
         p
@@ -132,6 +133,7 @@ impl EANSUPP {
 
     /// Encodes the barcode.
     /// Returns a Vec<u8> of binary digits.
+    #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         helpers::join_slices(&[&LEFT_GUARD[..], &self.payload()[..]][..])
     }
@@ -139,7 +141,7 @@ impl EANSUPP {
 
 impl Parse for EANSUPP {
     /// Returns the valid length of data acceptable in this type of barcode.
-    fn valid_len() -> Range<u32> {
+    fn valid_len() -> Range<usize> {
         2..5
     }
 
@@ -157,8 +159,10 @@ mod tests {
     use alloc::string::String;
     use core::char;
 
-    fn collapse_vec(v: Vec<u8>) -> String {
-        let chars = v.iter().map(|d| char::from_digit(*d as u32, 10).unwrap());
+    fn collapse_vec(v: &[u8]) -> String {
+        let chars = v
+            .iter()
+            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
         chars.collect()
     }
 
@@ -194,7 +198,7 @@ mod tests {
     fn ean2_encode() {
         let ean21 = EANSUPP::new("34").unwrap();
 
-        assert_eq!(collapse_vec(ean21.encode()), "10110100001010100011");
+        assert_eq!(collapse_vec(&ean21.encode()), "10110100001010100011");
     }
 
     #[test]
@@ -202,7 +206,7 @@ mod tests {
         let ean51 = EANSUPP::new("51234").unwrap();
 
         assert_eq!(
-            collapse_vec(ean51.encode()),
+            collapse_vec(&ean51.encode()),
             "10110110001010011001010011011010111101010011101"
         );
     }

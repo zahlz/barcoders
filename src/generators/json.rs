@@ -32,8 +32,9 @@ impl Default for JSON {
 
 impl JSON {
     /// Returns a new JSON with default values.
-    pub fn new() -> JSON {
-        JSON {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
             height: 10,
             xdim: 1,
         }
@@ -115,7 +116,7 @@ mod tests {
     fn code_93_as_json() {
         let code93 = Code93::new("MONKEYMAGIC").unwrap();
         let json = JSON::new();
-        let generated = json.generate(&code93.encode()[..]).unwrap();
+        let generated = json.generate(&code93.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated, "{\"height\":10,\"xdim\":1,\"encoding\":[1,0,1,0,1,1,1,1,0,1,0,1,0,0,1,1,0,0,1,0,0,1,0,1,1,0,0,1,0,1,0,0,0,1,1,0,1,0,0,0,1,1,0,1,0,1,1,0,0,1,0,0,1,0,1,0,0,1,1,0,1,1,0,1,0,1,0,0,1,1,0,0,1,1,0,1,0,1,0,0,0,1,0,1,1,0,1,0,0,0,1,0,1,1,0,0,0,1,0,1,1,0,1,0,0,0,1,0,1,0,0,1,1,0,1,1,0,1,0,1,0,0,1,0,0,0,1,0,1,0,1,1,1,1,0,1]}".trim());
     }
@@ -124,7 +125,7 @@ mod tests {
     fn code_93_as_json_small_height_double_weight() {
         let code93 = Code93::new("1234").unwrap();
         let json = JSON { height: 7, xdim: 2 };
-        let generated = json.generate(&code93.encode()[..]).unwrap();
+        let generated = json.generate(&code93.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated, "{\"height\":7,\"xdim\":2,\"encoding\":[1,0,1,0,1,1,1,1,0,1,0,1,0,0,1,0,0,0,1,0,1,0,0,0,1,0,0,1,0,1,0,0,0,0,1,0,1,0,0,1,0,1,0,0,0,1,0,0,0,1,1,0,1,0,1,0,1,0,0,0,0,1,0,1,0,1,0,1,1,1,1,0,1]}".trim());
     }
@@ -133,7 +134,7 @@ mod tests {
     fn code_39_as_json() {
         let code39 = Code39::new("TEST8052").unwrap();
         let json = JSON::new();
-        let generated = json.generate(&code39.encode()[..]).unwrap();
+        let generated = json.generate(&code39.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated, "{\"height\":10,\"xdim\":1,\"encoding\":[1,0,0,1,0,1,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,1,0,0,1,0,1,1,0,1,0,1,1,0,0,1,0,1,0,1,0,1,1,0,1,0,1,1,0,0,1,0,1,0,1,0,1,1,0,1,1,0,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1,0,1,0,1,0,0,1,1,0,1,1,0,1,0,1,1,0,1,0,0,1,1,0,1,0,1,0,1,0,1,1,0,0,1,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1,1,0,1]}".trim());
     }
@@ -142,7 +143,7 @@ mod tests {
     fn code_39_as_json_small_height_double_weight() {
         let code39 = Code39::new("1234").unwrap();
         let json = JSON { height: 7, xdim: 2 };
-        let generated = json.generate(&code39.encode()[..]).unwrap();
+        let generated = json.generate(&code39.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated, "{\"height\":7,\"xdim\":2,\"encoding\":[1,0,0,1,0,1,1,0,1,1,0,1,0,1,1,0,1,0,0,1,0,1,0,1,1,0,1,0,1,1,0,0,1,0,1,0,1,1,0,1,1,0,1,1,0,0,1,0,1,0,1,0,1,0,1,0,0,1,1,0,1,0,1,1,0,1,0,0,1,0,1,1,0,1,1,0,1]}".trim());
     }
@@ -218,7 +219,7 @@ mod tests {
     fn code11_as_json() {
         let code11 = Code11::new("111-999-8").unwrap();
         let json = JSON::new();
-        let generated = json.generate(&code11.encode()[..]).unwrap();
+        let generated = json.generate(&code11.encode().unwrap()[..]).unwrap();
 
         assert_eq!(generated, "{\"height\":10,\"xdim\":1,\"encoding\":[1,0,1,1,0,0,1,0,1,1,0,1,0,1,1,0,1,1,0,1,0,1,1,0,1,1,0,1,0,1,1,0,1,0,1,1,0,1,0,1,1,0,1,0,1,0,1,1,0,1,0,1,0,1,1,0,1,0,1,0,1,0,1,1,0,1,0,1,1,0,1,0,0,1,0,1,0,1,0,1,1,0,1,0,1,1,0,0,1]}".trim());
     }
