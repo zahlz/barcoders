@@ -48,18 +48,29 @@ impl ASCII {
 
     /// Generates the given barcode. Returns a `Result<String, Error>` indicating success.
     pub fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
-        let mut output = String::new();
         let row = self.generate_row(barcode.as_ref());
 
-        for (i, _l) in (0..self.height).enumerate() {
-            output.push_str(&row[..]);
+        // The final size is known exactly: one row per line plus the joining newlines.
+        let mut output =
+            String::with_capacity(row.len() * self.height + self.height.saturating_sub(1));
 
-            if i < self.height - 1 {
+        for i in 0..self.height {
+            if i > 0 {
                 output.push('\n');
             }
+
+            output.push_str(&row);
         }
 
         Ok(output)
+    }
+}
+
+impl crate::generators::Generator for ASCII {
+    type Output = String;
+
+    fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
+        self.generate(barcode)
     }
 }
 

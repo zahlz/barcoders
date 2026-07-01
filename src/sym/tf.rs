@@ -98,15 +98,17 @@ impl TF {
     }
 
     fn char_encoding(d: u8) -> Vec<u8> {
-        let bars: Vec<Vec<u8>> = Self::char_widths(d)
-            .chars()
-            .map(|c| match c {
-                'W' => vec![1, 1, 1, 0],
-                _ => vec![1, 0],
-            })
-            .collect();
+        let widths = Self::char_widths(d);
+        let mut encoding: Vec<u8> = Vec::with_capacity(widths.len() * 4);
 
-        helpers::join_iters(bars.iter())
+        for c in widths.chars() {
+            match c {
+                'W' => encoding.extend_from_slice(&[1, 1, 1, 0]),
+                _ => encoding.extend_from_slice(&[1, 0]),
+            }
+        }
+
+        encoding
     }
 
     const fn char_widths(d: u8) -> &'static str {
@@ -124,13 +126,10 @@ impl TF {
     }
 
     fn itf_payload(&self) -> Vec<u8> {
-        let weaves: Vec<Vec<u8>> = self
-            .raw_data()
+        self.raw_data()
             .chunks(2)
-            .map(|c| Self::interleave(c[0], c[1]))
-            .collect();
-
-        helpers::join_iters(weaves.iter())
+            .flat_map(|c| Self::interleave(c[0], c[1]))
+            .collect()
     }
 
     /// Encodes the barcode.
@@ -163,17 +162,10 @@ impl Parse for TF {
 #[cfg(test)]
 mod tests {
     use crate::error::Error;
+    use crate::sym::helpers::collapse_vec;
     use crate::sym::tf::*;
     #[cfg(not(feature = "std"))]
-    pub(crate) use alloc::string::{String, ToString};
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    pub(crate) use alloc::string::ToString;
 
     #[test]
     fn new_itf() {

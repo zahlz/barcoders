@@ -367,9 +367,7 @@ impl Code128 {
     }
 
     fn payload(&self) -> Vec<u8> {
-        let slices: Vec<Encoding> = self.0.iter().map(Self::unit_encoding).collect();
-
-        helpers::join_iters(slices.iter())
+        self.0.iter().flat_map(Self::unit_encoding).collect()
     }
 
     /// Encodes the barcode.
@@ -391,16 +389,7 @@ impl Code128 {
 mod tests {
     use crate::error::Error;
     use crate::sym::code128::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn new_code128() {

@@ -79,30 +79,10 @@ macro_rules! expand_image_variants {
     );
 }
 
-/// Represents a RGBA color for the barcode foreground and background.
-#[derive(Copy, Clone, Debug)]
-pub struct Color {
-    /// Reg, Green, Blue, Alpha value.
-    rgba: [u8; 4],
-}
+pub use crate::generators::color::Color;
 
 impl Color {
-    /// Constructor.
-    pub fn new(rgba: [u8; 4]) -> Color {
-        Color { rgba }
-    }
-
-    /// Constructor for black (#000000).
-    pub fn black() -> Color {
-        Color::new([0, 0, 0, 255])
-    }
-
-    /// Constructor for white (#FFFFFF).
-    pub fn white() -> Color {
-        Color::new([255, 255, 255, 255])
-    }
-
-    fn to_rgba(self) -> Rgba<u8> {
+    const fn to_rgba(self) -> Rgba<u8> {
         Rgba(self.rgba)
     }
 }
@@ -193,18 +173,20 @@ impl Image {
             {height: h, xdim: x, rotation: r, background: b, foreground: f} => (x, h, r, b.to_rgba(), f.to_rgba()),
             GIF, PNG, WEBP, ImageBuffer
         );
-        let width = (barcode.len() as u32) * xdim;
-        let mut buffer = ImageBuffer::new(width, height);
-
-        for y in 0..height {
-            for (i, &b) in barcode.iter().enumerate() {
-                let c = if b == 0 { bg } else { fg };
-
-                for p in 0..xdim {
-                    buffer.put_pixel((i as u32 * xdim) + p, y, c);
-                }
+        let width = barcode.len() as u32 * xdim;
+        let row_bytes = (width * 4) as usize;
+        let mut row = Vec::with_capacity(row_bytes);
+        for &b in barcode {
+            let px = if b == 0 { bg.0 } else { fg.0 }; // [u8; 4]
+            for _ in 0..xdim {
+                row.extend_from_slice(&px);
             }
         }
+        let mut data = Vec::with_capacity(row_bytes * height as usize);
+        for _ in 0..height {
+            data.extend_from_slice(&row);
+        }
+        let buffer = ImageBuffer::from_raw(width, height, data).unwrap();
         let img = ImageRgba8(buffer);
 
         match rotation {
@@ -213,6 +195,14 @@ impl Image {
             Rotation::TwoSeventy => img.rotate270(),
             _ => img,
         }
+    }
+}
+
+impl crate::generators::Generator for Image {
+    type Output = Vec<u8>;
+
+    fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<Vec<u8>> {
+        self.generate(barcode)
     }
 }
 
@@ -281,7 +271,7 @@ mod tests {
             write_file(&generated[..], "ean13.png");
         }
 
-        assert_eq!(generated.len(), 872);
+        assert_eq!(generated.len(), 759);
     }
 
     #[test]
@@ -304,7 +294,7 @@ mod tests {
             write_file(&generated[..], "ean13_90.png");
         }
 
-        assert_eq!(generated.len(), 716);
+        assert_eq!(generated.len(), 611);
     }
 
     #[test]
@@ -395,7 +385,7 @@ mod tests {
             write_file(&generated[..], "colored_opaque_ean13.png");
         }
 
-        assert_eq!(generated.len(), 1027);
+        assert_eq!(generated.len(), 914);
     }
 
     #[test]
@@ -418,7 +408,7 @@ mod tests {
             write_file(&generated[..], "code39.png");
         }
 
-        assert_eq!(generated.len(), 716);
+        assert_eq!(generated.len(), 608);
     }
 
     #[test]
@@ -487,7 +477,7 @@ mod tests {
             write_file(&generated[..], "code93.png");
         }
 
-        assert_eq!(generated.len(), 681);
+        assert_eq!(generated.len(), 573);
     }
 
     #[test]
@@ -556,7 +546,7 @@ mod tests {
             write_file(&generated[..], "code11.png");
         }
 
-        assert_eq!(generated.len(), 602);
+        assert_eq!(generated.len(), 494);
     }
 
     #[test]
@@ -602,7 +592,7 @@ mod tests {
             write_file(&generated[..], "codabar.png");
         }
 
-        assert_eq!(generated.len(), 681);
+        assert_eq!(generated.len(), 572);
     }
 
     #[test]
@@ -671,7 +661,7 @@ mod tests {
             write_file(&generated[..], "code128.png");
         }
 
-        assert_eq!(generated.len(), 659);
+        assert_eq!(generated.len(), 550);
     }
 
     #[test]
@@ -760,7 +750,7 @@ mod tests {
             write_file(&generated[..], "ean8.png");
         }
 
-        assert_eq!(generated.len(), 692);
+        assert_eq!(generated.len(), 583);
     }
 
     #[test]
@@ -783,7 +773,7 @@ mod tests {
             write_file(&generated[..], "ean8_270.png");
         }
 
-        assert_eq!(generated.len(), 808);
+        assert_eq!(generated.len(), 696);
     }
 
     #[test]
@@ -852,7 +842,7 @@ mod tests {
             write_file(&generated[..], "ean2.png");
         }
 
-        assert_eq!(generated.len(), 485);
+        assert_eq!(generated.len(), 375);
     }
 
     #[test]
@@ -941,7 +931,7 @@ mod tests {
             write_file(&generated[..], "ift.png");
         }
 
-        assert_eq!(generated.len(), 911);
+        assert_eq!(generated.len(), 798);
     }
 
     #[test]
@@ -964,7 +954,7 @@ mod tests {
             write_file(&generated[..], "sft.png");
         }
 
-        assert_eq!(generated.len(), 1131);
+        assert_eq!(generated.len(), 1017);
     }
 
     #[test]

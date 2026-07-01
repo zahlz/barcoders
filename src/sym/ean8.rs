@@ -3,12 +3,11 @@
 //! EAN-8 barcodes are EAN style barcodes for smaller packages on products like
 //! cigaretts, chewing gum, etc where package space is limited.
 
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::sym::ean13::{ENCODINGS, LEFT_GUARD, MIDDLE_GUARD, RIGHT_GUARD};
-use crate::sym::{helpers, Parse};
-use core::char;
+use crate::sym::{helpers, FixedLenChecksummed, Parse};
 use core::ops::Range;
-use helpers::{vec, Vec};
+use helpers::Vec;
 
 /// The EAN-8 barcode type.
 #[derive(Debug)]
@@ -18,21 +17,7 @@ impl EAN8 {
     /// Creates a new barcode.
     /// Returns Result<EAN8, Error> indicating parse success.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        let d = Self::parse(data.as_ref())?;
-        #[allow(clippy::cast_possible_truncation)]
-        let digits: Vec<u8> = d
-            .chars()
-            .map(|c| c.to_digit(10).map(|n| n as u8).ok_or(Error::Character))
-            .collect::<Result<Vec<u8>>>()?;
-
-        let ean8 = Self(digits[0..7].to_vec());
-
-        // If checksum digit is provided, check the checksum.
-        if digits.len() == 8 && ean8.checksum_digit() != digits[7] {
-            return Err(Error::Checksum);
-        }
-
-        Ok(ean8)
+        Self::build(data.as_ref())
     }
 
     /// Calculates the checksum digit using a weighting algorithm.
@@ -45,13 +30,10 @@ impl EAN8 {
     }
 
     fn number_system_encoding(&self) -> Vec<u8> {
-        let mut ns = vec![];
-
-        for d in self.number_system_digits() {
-            ns.extend(Self::char_encoding(0, *d).iter().copied());
-        }
-
-        ns
+        self.number_system_digits()
+            .iter()
+            .flat_map(|d| Self::char_encoding(0, *d))
+            .collect()
     }
 
     fn checksum_encoding(&self) -> [u8; 7] {
@@ -71,23 +53,17 @@ impl EAN8 {
     }
 
     fn left_payload(&self) -> Vec<u8> {
-        let slices: Vec<[u8; 7]> = self
-            .left_digits()
+        self.left_digits()
             .iter()
-            .map(|d| Self::char_encoding(0, *d))
-            .collect();
-
-        helpers::join_iters(slices.iter())
+            .flat_map(|d| Self::char_encoding(0, *d))
+            .collect()
     }
 
     fn right_payload(&self) -> Vec<u8> {
-        let slices: Vec<[u8; 7]> = self
-            .right_digits()
+        self.right_digits()
             .iter()
-            .map(|d| Self::char_encoding(2, *d))
-            .collect();
-
-        helpers::join_iters(slices.iter())
+            .flat_map(|d| Self::char_encoding(2, *d))
+            .collect()
     }
 
     /// Encodes the barcode.
@@ -108,6 +84,15 @@ impl EAN8 {
     }
 }
 
+impl FixedLenChecksummed for EAN8 {
+    const PAYLOAD_LEN: usize = 7;
+    const EVEN_START: bool = false;
+
+    fn from_digits(digits: Vec<u8>) -> Self {
+        Self(digits)
+    }
+}
+
 impl Parse for EAN8 {
     /// Returns the valid length of data acceptable in this type of barcode.
     fn valid_len() -> Range<usize> {
@@ -123,16 +108,7 @@ impl Parse for EAN8 {
 mod tests {
     use crate::error::Error;
     use crate::sym::ean8::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn new_ean8() {

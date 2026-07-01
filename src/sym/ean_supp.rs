@@ -9,7 +9,6 @@
 use crate::error::{Error, Result};
 use crate::sym::ean13::ENCODINGS;
 use crate::sym::{helpers, Parse};
-use core::char;
 use core::ops::Range;
 use helpers::{vec, Vec};
 
@@ -52,19 +51,13 @@ impl EANSUPP {
     /// Either a EAN2 or EAN5 variant will be returned depending on
     /// the length of `data`.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        Self::parse(data.as_ref()).and_then(|d| {
-            #[allow(clippy::cast_possible_truncation)]
-            let digits: Vec<u8> = d
-                .chars()
-                .map(|c| c.to_digit(10).map(|n| n as u8).ok_or(Error::Character))
-                .collect::<Result<Vec<u8>>>()?;
+        let digits = helpers::to_digits(Self::parse(data.as_ref())?)?;
 
-            match digits.len() {
-                2 => Ok(Self::EAN2(digits)),
-                5 => Ok(Self::EAN5(digits)),
-                _ => Err(Error::Length),
-            }
-        })
+        match digits.len() {
+            2 => Ok(Self::EAN2(digits)),
+            5 => Ok(Self::EAN5(digits)),
+            _ => Err(Error::Length),
+        }
     }
 
     fn raw_data(&self) -> &[u8] {
@@ -112,20 +105,14 @@ impl EANSUPP {
 
     fn payload(&self) -> Vec<u8> {
         let mut p = vec![];
-        let slices: Vec<[u8; 7]> = self
-            .raw_data()
-            .iter()
-            .zip(self.parity().iter())
-            .map(|(d, s)| Self::char_encoding(*s, *d))
-            .collect();
 
-        for (i, d) in slices.iter().enumerate() {
+        for (i, (d, s)) in self.raw_data().iter().zip(self.parity()).enumerate() {
             if i > 0 {
                 p.push(0);
                 p.push(1);
             }
 
-            p.extend(d.iter().copied());
+            p.extend_from_slice(&Self::char_encoding(s, *d));
         }
 
         p
@@ -154,16 +141,7 @@ impl Parse for EANSUPP {
 mod tests {
     use crate::error::Error;
     use crate::sym::ean_supp::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn new_ean2() {

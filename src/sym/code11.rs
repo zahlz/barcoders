@@ -8,6 +8,7 @@
 
 use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
+use core::iter::once;
 use core::ops::Range;
 use helpers::{vec, Vec};
 
@@ -32,8 +33,11 @@ const GUARD: [u8; 7] = [1, 0, 1, 1, 0, 0, 1];
 const SEPARATOR: [u8; 1] = [0];
 
 /// The Code11 barcode type.
+///
+/// The payload is stored as indices into the `CHARS` table so that encoding and checksum
+/// computation are O(1) lookups rather than repeated linear scans.
 #[derive(Debug)]
-pub struct Code11(Vec<char>);
+pub struct Code11(Vec<usize>);
 
 /// The USD-8 barcode type.
 pub type USD8 = Code11;
@@ -42,74 +46,72 @@ impl Code11 {
     /// Creates a new barcode.
     /// Returns Result<Code11, Error> indicating parse success.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        Self::parse(data.as_ref()).map(|d| Self(d.chars().collect()))
+        let indices = Self::parse(data.as_ref())?
+            .chars()
+            .map(|c| CHARS.iter().position(|t| t.0 == c).ok_or(Error::Character))
+            .collect::<Result<Vec<usize>>>()?;
+
+        Ok(Self(indices))
     }
 
-    fn char_encoding(c: &char) -> Result<&[u8]> {
-        match CHARS.iter().find(|&ch| ch.0 == *c) {
-            Some(&(_, enc)) => Ok(enc),
-            None => Err(Error::Character),
-        }
-    }
-
-    /// Calculates a checksum character using a weighted modulo-11 algorithm.
-    fn checksum_char(data: &[char], weight_threshold: usize) -> Option<char> {
-        let get_char_pos = |&c| CHARS.iter().position(|t| t.0 == c).unwrap();
-        let weight = |i| match i % weight_threshold {
-            0 => weight_threshold,
-            n => n,
-        };
-        let positions = data.iter().map(&get_char_pos);
-        let index = positions
+    /// Calculates a checksum index using a weighted modulo-11 algorithm over `CHARS` indices.
+    ///
+    /// Some sources suggest that the C checksum should use modulo-11, whilst the K
+    /// checksum should use modulo-9. But most generators always use modulo-11.
+    /// This algorithm currently just uses 11 for both checksums, but can be easily
+    /// changed at a later date.
+    fn checksum_index(
+        indices: impl DoubleEndedIterator<Item = usize>,
+        weight_threshold: usize,
+    ) -> usize {
+        let sum: usize = indices
             .rev()
             .enumerate()
-            .fold(0, |acc, (i, pos)| acc + (weight(i + 1) * pos));
+            .map(|(i, pos)| {
+                let weight = match (i + 1) % weight_threshold {
+                    0 => weight_threshold,
+                    n => n,
+                };
+                weight * pos
+            })
+            .sum();
 
-        // Some sources suggest that the C checksum should use modulo-11, whilst the K
-        // checksum should use modulo-9. But most generators always use modulo-11.
-        // This algorithm currently just uses 11 for both checksums, but can be easily
-        // changed at a later date.
-        CHARS.get(index % CHARS.len()).map(|&(c, _)| c)
+        sum % CHARS.len()
     }
 
-    /// Calculates the C checksum character using a weighted modulo-11 algorithm.
-    fn c_checksum_char(&self) -> Option<char> {
-        Self::checksum_char(&self.0, 10)
+    /// Calculates the C checksum index using a weighted modulo-11 algorithm.
+    fn c_checksum_index(&self) -> usize {
+        Self::checksum_index(self.0.iter().copied(), 10)
     }
 
-    /// Calculates the K checksum character using a weighted modulo-11 algorithm.
-    fn k_checksum_char(&self, c_checksum: char) -> Option<char> {
-        let mut data: Vec<char> = self.0.clone();
-        data.push(c_checksum);
-
-        Self::checksum_char(&data, 9)
+    /// Calculates the K checksum index using a weighted modulo-11 algorithm.
+    fn k_checksum_index(&self, c_checksum: usize) -> usize {
+        Self::checksum_index(self.0.iter().copied().chain(once(c_checksum)), 9)
     }
 
     fn push_encoding(into: &mut Vec<u8>, from: &[u8]) {
-        into.extend(from.iter().copied());
-        into.extend(&SEPARATOR);
+        into.extend_from_slice(from);
+        into.extend_from_slice(&SEPARATOR);
     }
 
-    fn payload(&self) -> Result<Vec<u8>> {
+    fn payload(&self) -> Vec<u8> {
         let mut enc = vec![];
-        let c_checksum = self.c_checksum_char().expect("Cannot compute checksum C");
+        let c_checksum = self.c_checksum_index();
 
-        for &c in &self.0 {
-            Self::push_encoding(&mut enc, Self::char_encoding(&c)?);
+        for &idx in &self.0 {
+            Self::push_encoding(&mut enc, CHARS[idx].1);
         }
 
-        Self::push_encoding(&mut enc, Self::char_encoding(&c_checksum)?);
+        Self::push_encoding(&mut enc, CHARS[c_checksum].1);
 
         // K-checksum is only appended on barcodes greater than 10 characters.
         if self.0.len() > 10 {
-            let k_checksum = self
-                .k_checksum_char(c_checksum)
-                .expect("Cannot compute checksum K");
+            let k_checksum = self.k_checksum_index(c_checksum);
 
-            Self::push_encoding(&mut enc, Self::char_encoding(&k_checksum)?);
+            Self::push_encoding(&mut enc, CHARS[k_checksum].1);
         }
 
-        Ok(enc)
+        enc
     }
 
     /// Encodes the barcode.
@@ -118,7 +120,7 @@ impl Code11 {
         let guard = &GUARD[..];
 
         Ok(helpers::join_slices(
-            &[guard, &SEPARATOR, &self.payload()?[..], guard][..],
+            &[guard, &SEPARATOR, &self.payload()[..], guard][..],
         ))
     }
 }
@@ -139,18 +141,10 @@ impl Parse for Code11 {
 }
 
 #[cfg(test)]
-#[allow(clippy::cast_lossless)]
 mod tests {
     use crate::error::Error;
     use crate::sym::code11::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v.iter().map(|d| char::from_digit(*d as u32, 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn invalid_length_code11() {

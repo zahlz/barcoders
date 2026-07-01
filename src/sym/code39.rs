@@ -68,19 +68,24 @@ const VALID_CHARS: &[char] = &[
 const GUARD: [u8; 12] = [1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1];
 
 /// The Code39 barcode type.
+///
+/// The payload is stored as indices into the `CHARS` table so that encoding and checksum
+/// computation are O(1) lookups rather than repeated linear scans.
 #[derive(Debug)]
 pub struct Code39 {
-    data: Vec<char>,
+    data: Vec<usize>,
     /// Indicates whether to encode a checksum digit.
     pub checksum: bool,
 }
 
 impl Code39 {
     fn init(data: &str, checksum: bool) -> Result<Self> {
-        Self::parse(data).map(|d| Self {
-            data: d.chars().collect(),
-            checksum,
-        })
+        let data = Self::parse(data)?
+            .chars()
+            .map(|c| CHARS.iter().position(|t| t.0 == c).ok_or(Error::Character))
+            .collect::<Result<Vec<usize>>>()?;
+
+        Ok(Self { data, checksum })
     }
 
     /// Creates a new barcode.
@@ -95,46 +100,30 @@ impl Code39 {
         Self::init(data.as_ref(), true)
     }
 
-    /// Calculates the checksum character using a modulo-43 algorithm.
-    fn checksum_char(&self) -> Option<char> {
-        let get_char_pos = |&c| CHARS.iter().position(|t| t.0 == c).unwrap();
-        let indices = self.data.iter().map(&get_char_pos);
-        let index = indices.sum::<usize>() % CHARS.len();
-
-        CHARS.get(index).map(|&(c, _)| c)
-    }
-
-    fn checksum_encoding(&self) -> Result<[u8; 12]> {
-        self.checksum_char()
-            .map_or(Err(Error::Checksum), Self::char_encoding)
-    }
-
-    fn char_encoding(c: char) -> Result<[u8; 12]> {
-        match CHARS.iter().find(|&ch| ch.0 == c) {
-            Some(&(_, enc)) => Ok(enc),
-            None => Err(Error::Character),
-        }
+    /// Calculates the checksum index using a modulo-43 algorithm.
+    fn checksum_index(&self) -> usize {
+        self.data.iter().sum::<usize>() % CHARS.len()
     }
 
     // Encoded characters are separated by a single "narrow" bar in
     // Code39 barcodes.
     fn push_encoding(into: &mut Vec<u8>, from: [u8; 12]) {
-        into.extend(from.iter().copied());
+        into.extend_from_slice(&from);
         into.push(0);
     }
 
-    fn payload(&self) -> Result<Vec<u8>> {
+    fn payload(&self) -> Vec<u8> {
         let mut enc = vec![0];
 
-        for c in &self.data {
-            Self::push_encoding(&mut enc, Self::char_encoding(*c)?);
+        for &idx in &self.data {
+            Self::push_encoding(&mut enc, CHARS[idx].1);
         }
 
         if self.checksum {
-            Self::push_encoding(&mut enc, self.checksum_encoding()?);
+            Self::push_encoding(&mut enc, CHARS[self.checksum_index()].1);
         }
 
-        Ok(enc)
+        enc
     }
 
     /// Encodes the barcode.
@@ -143,7 +132,7 @@ impl Code39 {
         let guard = &GUARD[..];
 
         Ok(helpers::join_slices(
-            &[guard, &self.payload()?[..], guard][..],
+            &[guard, &self.payload()[..], guard][..],
         ))
     }
 }
@@ -162,16 +151,7 @@ impl Parse for Code39 {
 mod tests {
     use crate::error::Error;
     use crate::sym::code39::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn new_code39() {

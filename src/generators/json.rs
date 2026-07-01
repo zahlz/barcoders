@@ -42,17 +42,17 @@ impl JSON {
 
     /// Generates the given barcode. Returns a `Result<String, Error>` indicating success.
     pub fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
-        let mut bits = barcode.as_ref().iter().fold(String::new(), |acc, &b| {
-            let n = match b {
-                0 => "0",
-                _ => "1",
-            };
+        let barcode = barcode.as_ref();
 
-            acc + n + ","
-        });
+        // Each bit contributes a digit and (except the first) a separating comma.
+        let mut bits = String::with_capacity(barcode.len() * 2);
+        for (i, &b) in barcode.iter().enumerate() {
+            if i > 0 {
+                bits.push(',');
+            }
 
-        // Kill trailing comma.
-        bits.pop();
+            bits.push(if b == 0 { '0' } else { '1' });
+        }
 
         let output = format!(
             "{{\"height\":{},\"xdim\":{},\"encoding\":[{}]}}",
@@ -60,6 +60,14 @@ impl JSON {
         );
 
         Ok(output)
+    }
+}
+
+impl crate::generators::Generator for JSON {
+    type Output = String;
+
+    fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
+        self.generate(barcode)
     }
 }
 

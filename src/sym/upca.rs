@@ -5,9 +5,8 @@
 //! This module defines types for:
 //!   * UPC-A
 
-use crate::error::{Error, Result};
-use crate::sym::{helpers, Parse};
-use core::char;
+use crate::error::Result;
+use crate::sym::{helpers, FixedLenChecksummed, Parse};
 use core::ops::Range;
 use helpers::Vec;
 
@@ -59,21 +58,7 @@ impl UPCA {
     /// Creates a new barcode.
     /// Returns Result<UPCA, Error> indicating parse success.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        let d = Self::parse(data.as_ref())?;
-        #[allow(clippy::cast_possible_truncation)]
-        let digits: Vec<u8> = d
-            .chars()
-            .map(|c| c.to_digit(10).map(|n| n as u8).ok_or(Error::Character))
-            .collect::<Result<Vec<u8>>>()?;
-
-        let upca = Self(digits[0..11].to_vec());
-
-        // If checksum digit is provided, check the checksum.
-        if digits.len() == 12 && upca.checksum_digit() != digits[11] {
-            return Err(Error::Checksum);
-        }
-
-        Ok(upca)
+        Self::build(data.as_ref())
     }
 
     /// Calculates the checksum digit using a modulo-10 weighting algorithm.
@@ -98,23 +83,17 @@ impl UPCA {
     }
 
     fn left_payload(&self) -> Vec<u8> {
-        let slices: Vec<[u8; 7]> = self
-            .left_digits()
+        self.left_digits()
             .iter()
-            .map(|d| Self::char_encoding(0, *d))
-            .collect();
-
-        helpers::join_iters(slices.iter())
+            .flat_map(|d| Self::char_encoding(0, *d))
+            .collect()
     }
 
     fn right_payload(&self) -> Vec<u8> {
-        let slices: Vec<[u8; 7]> = self
-            .right_digits()
+        self.right_digits()
             .iter()
-            .map(|d| Self::char_encoding(1, *d))
-            .collect();
-
-        helpers::join_iters(slices.iter())
+            .flat_map(|d| Self::char_encoding(1, *d))
+            .collect()
     }
 
     /// Encodes the barcode.
@@ -134,6 +113,15 @@ impl UPCA {
     }
 }
 
+impl FixedLenChecksummed for UPCA {
+    const PAYLOAD_LEN: usize = 11;
+    const EVEN_START: bool = false;
+
+    fn from_digits(digits: Vec<u8>) -> Self {
+        Self(digits)
+    }
+}
+
 impl Parse for UPCA {
     /// Returns the valid length of data acceptable in this type of barcode.
     fn valid_len() -> Range<usize> {
@@ -147,17 +135,8 @@ impl Parse for UPCA {
 #[cfg(test)]
 mod tests {
     use crate::error::Error;
+    use crate::sym::helpers::collapse_vec;
     use crate::sym::upca::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
 
     #[test]
     fn new_upca() {

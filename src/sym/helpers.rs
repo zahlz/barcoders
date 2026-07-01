@@ -7,8 +7,11 @@ pub use std::vec;
 #[cfg(feature = "std")]
 pub use std::vec::Vec;
 
+use crate::error::{Error, Result};
+#[cfg(all(test, not(feature = "std")))]
+use alloc::string::String;
+
 /// Joins and flattens the given slice of &[u8] slices into a Vec<u8>.
-/// TODO: Work out how to use `join_iters` with slices and then remove this function.
 pub fn join_slices(slices: &[&[u8]]) -> Vec<u8> {
     let total: usize = slices.iter().map(|s| s.len()).sum();
     let mut out = Vec::with_capacity(total);
@@ -18,12 +21,13 @@ pub fn join_slices(slices: &[&[u8]]) -> Vec<u8> {
     out
 }
 
-/// Joins and flattens the given iterator of iterables into a Vec<u8>.
-pub fn join_iters<'a, T: Iterator>(iters: T) -> Vec<u8>
-where
-    T::Item: IntoIterator<Item = &'a u8>,
-{
-    iters.flat_map(IntoIterator::into_iter).copied().collect()
+/// Converts a string of decimal characters into a Vec of their numeric (0-9) values.
+/// Returns `Error::Character` if any character is not a decimal digit.
+#[allow(clippy::cast_possible_truncation)]
+pub fn to_digits(data: &str) -> Result<Vec<u8>> {
+    data.chars()
+        .map(|c| c.to_digit(10).map(|n| n as u8).ok_or(Error::Character))
+        .collect()
 }
 
 /// Calculates the checksum digit using a modulo-10 weighting algorithm.
@@ -50,4 +54,14 @@ pub fn modulo_10_checksum(data: &[u8], even_start: bool) -> u8 {
         10 => 0,
         n => n,
     }
+}
+
+/// Collapses a slice of binary digits into a `String` (e.g. `[1, 0, 1]` -> `"101"`).
+/// Shared test helper used by the symbology unit tests.
+#[cfg(test)]
+#[allow(clippy::cast_lossless)]
+pub(crate) fn collapse_vec(v: &[u8]) -> String {
+    v.iter()
+        .map(|d| core::char::from_digit(u32::from(*d), 10).unwrap())
+        .collect()
 }

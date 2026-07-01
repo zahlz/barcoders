@@ -8,9 +8,10 @@
 //! NOTE: This encoder currently only supports the basic Code93 implementation and not full-ASCII
 //! mode.
 
-use super::helpers::{vec, Vec};
+use super::helpers::Vec;
 use crate::error::{Error, Result};
 use crate::sym::{helpers, Parse};
+use core::iter::once;
 use core::ops::Range;
 
 // Character -> Binary mappings for each of the 47 allowable character.
@@ -76,71 +77,73 @@ const GUARD: [u8; 9] = [1, 0, 1, 0, 1, 1, 1, 1, 0];
 const TERMINATOR: [u8; 1] = [1];
 
 /// The Code93 barcode type.
+///
+/// The payload is stored as indices into the `CHARS` table so that encoding and checksum
+/// computation are O(1) lookups rather than repeated linear scans.
 #[derive(Debug)]
-pub struct Code93(Vec<char>);
+pub struct Code93(Vec<usize>);
 
 impl Code93 {
     /// Creates a new barcode.
     /// Returns Result<Code93, Error> indicating parse success.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        Self::parse(data.as_ref()).map(|d| Self(d.chars().collect()))
+        let indices = Self::parse(data.as_ref())?
+            .chars()
+            .map(|c| CHARS.iter().position(|t| t.0 == c).ok_or(Error::Character))
+            .collect::<Result<Vec<usize>>>()?;
+
+        Ok(Self(indices))
     }
 
-    fn char_encoding(c: char) -> Result<[u8; 9]> {
-        match CHARS.iter().find(|&ch| ch.0 == c) {
-            Some(&(_, enc)) => Ok(enc),
-            None => Err(Error::Character),
-        }
-    }
-
-    /// Calculates a checksum character using a weighted modulo-47 algorithm.
-    fn checksum_char(data: &[char], weight_threshold: usize) -> Option<char> {
-        let get_char_pos = |&c| CHARS.iter().position(|t| t.0 == c).unwrap();
-        let weight = |i| match (data.len() - i) % weight_threshold {
-            0 => weight_threshold,
-            n => n,
-        };
-        let positions = data.iter().map(&get_char_pos);
-        let index = positions
+    /// Calculates a checksum index using a weighted modulo-47 algorithm over `CHARS` indices.
+    fn checksum_index(
+        indices: impl Iterator<Item = usize>,
+        len: usize,
+        weight_threshold: usize,
+    ) -> usize {
+        let sum: usize = indices
             .enumerate()
-            .fold(0, |acc, (i, pos)| acc + (weight(i) * pos));
+            .map(|(i, pos)| {
+                let weight = match (len - i) % weight_threshold {
+                    0 => weight_threshold,
+                    n => n,
+                };
+                weight * pos
+            })
+            .sum();
 
-        CHARS.get(index % CHARS.len()).map(|&(c, _)| c)
+        sum % CHARS.len()
     }
 
-    /// Calculates the C checksum character using a weighted modulo-47 algorithm.
-    fn c_checksum_char(&self) -> Option<char> {
-        Self::checksum_char(&self.0, 20)
+    /// Calculates the C checksum index using a weighted modulo-47 algorithm.
+    fn c_checksum_index(&self) -> usize {
+        Self::checksum_index(self.0.iter().copied(), self.0.len(), 20)
     }
 
-    /// Calculates the K checksum character using a weighted modulo-47 algorithm.
-    fn k_checksum_char(&self, c_checksum: char) -> Option<char> {
-        let mut data: Vec<char> = self.0.clone();
-        data.push(c_checksum);
-
-        Self::checksum_char(&data, 15)
+    /// Calculates the K checksum index using a weighted modulo-47 algorithm.
+    fn k_checksum_index(&self, c_checksum: usize) -> usize {
+        Self::checksum_index(
+            self.0.iter().copied().chain(once(c_checksum)),
+            self.0.len() + 1,
+            15,
+        )
     }
 
-    fn push_encoding(into: &mut Vec<u8>, from: [u8; 9]) {
-        into.extend(from.iter().copied());
-    }
+    fn payload(&self) -> Vec<u8> {
+        let c_checksum = self.c_checksum_index();
+        let k_checksum = self.k_checksum_index(c_checksum);
 
-    fn payload(&self) -> Result<Vec<u8>> {
-        let mut enc = vec![];
-        let c_checksum = self.c_checksum_char().expect("Cannot compute checksum C");
-        let k_checksum = self
-            .k_checksum_char(c_checksum)
-            .expect("Cannot compute checksum K");
+        let mut enc = Vec::with_capacity((self.0.len() + 2) * 9);
 
-        for &c in &self.0 {
-            Self::push_encoding(&mut enc, Self::char_encoding(c)?);
+        for &idx in &self.0 {
+            enc.extend_from_slice(&CHARS[idx].1);
         }
 
         // Checksums.
-        Self::push_encoding(&mut enc, Self::char_encoding(c_checksum)?);
-        Self::push_encoding(&mut enc, Self::char_encoding(k_checksum)?);
+        enc.extend_from_slice(&CHARS[c_checksum].1);
+        enc.extend_from_slice(&CHARS[k_checksum].1);
 
-        Ok(enc)
+        enc
     }
 
     /// Encodes the barcode.
@@ -150,7 +153,7 @@ impl Code93 {
         let terminator = &TERMINATOR[..];
 
         Ok(helpers::join_slices(
-            &[guard, &self.payload()?[..], guard, terminator][..],
+            &[guard, &self.payload()[..], guard, terminator][..],
         ))
     }
 }
@@ -171,16 +174,7 @@ impl Parse for Code93 {
 mod tests {
     use crate::error::Error;
     use crate::sym::code93::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn invalid_length_code93() {

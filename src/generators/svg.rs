@@ -25,10 +25,7 @@
 
 use crate::error::Result;
 #[cfg(not(feature = "std"))]
-use alloc::{
-    format,
-    string::{String, ToString},
-};
+use alloc::{format, string::String};
 
 trait ToHex {
     fn to_hex(self) -> String;
@@ -50,32 +47,9 @@ trait ToHex {
     }
 }
 
-/// Represents a RGBA color for the barcode foreground and background.
-#[derive(Copy, Clone, Debug)]
-pub struct Color {
-    /// Reg, Green, Blue, Alpha value.
-    pub rgba: [u8; 4],
-}
+pub use crate::generators::color::Color;
 
 impl Color {
-    /// Constructor.
-    #[must_use]
-    pub const fn new(rgba: [u8; 4]) -> Self {
-        Self { rgba }
-    }
-
-    /// Constructor for black (#000000).
-    #[must_use]
-    pub const fn black() -> Self {
-        Self::new([0, 0, 0, 255])
-    }
-
-    /// Constructor for white (#FFFFFF).
-    #[must_use]
-    pub const fn white() -> Self {
-        Self::new([255, 255, 255, 255])
-    }
-
     fn to_opacity(self) -> String {
         format!("{:.*}", 2, (f64::from(self.rgba[3]) / 255.0))
     }
@@ -152,25 +126,23 @@ impl SVG {
         self
     }
 
-    fn rect(&self, style: u8, offset: u32, width: u32) -> String {
-        let fill = match style {
-            1 => self.foreground,
-            _ => self.background,
-        };
-
-        let opacity = match &fill.to_opacity()[..] {
-            "1.00" | "1" => String::new(),
-            o => format!(" fill-opacity=\"{o}\" "),
-        };
-
+    /// Builds a single `<rect>` element from a pre-computed fill hex and opacity attribute.
+    /// The hex/opacity strings are computed once per color by the caller and reused for every
+    /// bar, rather than being recomputed for each module.
+    fn rect(&self, hex: &str, opacity: &str, offset: u32, width: u32) -> String {
         format!(
             "<rect x=\"{}\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"#{}\"{}/>",
-            offset,
-            width,
-            self.height,
-            fill.to_hex(),
-            opacity
+            offset, width, self.height, hex, opacity
         )
+    }
+
+    /// Formats the ` fill-opacity="…" ` attribute for a color, returning an empty string when
+    /// the color is fully opaque.
+    fn opacity_attr(color: Color) -> String {
+        match &color.to_opacity()[..] {
+            "1.00" | "1" => String::new(),
+            o => format!(" fill-opacity=\"{o}\" "),
+        }
     }
 
     /// Generates the given barcode. Returns a `Result<String, Error>` of the SVG data or an
@@ -179,12 +151,18 @@ impl SVG {
     pub fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
         let barcode = barcode.as_ref();
         let width = (barcode.len() as u32) * self.xdim;
-        let rects: String = barcode
-            .iter()
-            .enumerate()
-            .filter(|&(_, &n)| n == 1)
-            .map(|(i, &n)| self.rect(n, i as u32 * self.xdim, self.xdim))
-            .collect();
+
+        // The foreground/background colors are constant across the whole barcode, so their
+        // hex and opacity representations are computed once and reused for every rect.
+        let fg_hex = self.foreground.to_hex();
+        let fg_opacity = Self::opacity_attr(self.foreground);
+        let bg_hex = self.background.to_hex();
+        let bg_opacity = Self::opacity_attr(self.background);
+
+        let mut rects = String::new();
+        for (i, _) in barcode.iter().enumerate().filter(|&(_, &n)| n == 1) {
+            rects.push_str(&self.rect(&fg_hex, &fg_opacity, i as u32 * self.xdim, self.xdim));
+        }
 
         let xmlns = self
             .xmlns
@@ -196,9 +174,17 @@ impl SVG {
             x = xmlns,
             w = width,
             h = self.height,
-            s = self.rect(0, 0, width),
+            s = self.rect(&bg_hex, &bg_opacity, 0, width),
             r = rects
         ))
+    }
+}
+
+impl crate::generators::Generator for SVG {
+    type Output = String;
+
+    fn generate<T: AsRef<[u8]>>(&self, barcode: T) -> Result<String> {
+        self.generate(barcode)
     }
 }
 

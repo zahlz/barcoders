@@ -8,9 +8,8 @@
 //!   * Bookland
 //!   * JAN
 
-use crate::error::{Error, Result};
-use crate::sym::{helpers, Parse};
-use core::char;
+use crate::error::Result;
+use crate::sym::{helpers, FixedLenChecksummed, Parse};
 use core::ops::Range;
 use helpers::Vec;
 
@@ -98,21 +97,7 @@ impl EAN13 {
     /// Creates a new barcode.
     /// Returns Result<EAN13, Error> indicating parse success.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        let d = Self::parse(data.as_ref())?;
-        #[allow(clippy::cast_possible_truncation)]
-        let digits: Vec<u8> = d
-            .chars()
-            .map(|c| c.to_digit(10).map(|n| n as u8).ok_or(Error::Character))
-            .collect::<Result<Vec<u8>>>()?;
-
-        let ean13 = Self(digits[0..12].to_vec());
-
-        // If checksum digit is provided, check the checksum.
-        if digits.len() == 13 && ean13.checksum_digit() != digits[12] {
-            return Err(Error::Checksum);
-        }
-
-        Ok(ean13)
+        Self::build(data.as_ref())
     }
 
     /// Calculates the checksum digit using a modulo-10 weighting algorithm.
@@ -149,24 +134,18 @@ impl EAN13 {
     }
 
     fn left_payload(&self) -> Vec<u8> {
-        let slices: Vec<[u8; 7]> = self
-            .left_digits()
+        self.left_digits()
             .iter()
-            .zip(self.parity_mapping().iter())
-            .map(|(d, s)| Self::char_encoding(*s, *d))
-            .collect();
-
-        helpers::join_iters(slices.iter())
+            .zip(self.parity_mapping())
+            .flat_map(|(d, s)| Self::char_encoding(s, *d))
+            .collect()
     }
 
     fn right_payload(&self) -> Vec<u8> {
-        let slices: Vec<[u8; 7]> = self
-            .right_digits()
+        self.right_digits()
             .iter()
-            .map(|d| Self::char_encoding(2, *d))
-            .collect();
-
-        helpers::join_iters(slices.iter())
+            .flat_map(|d| Self::char_encoding(2, *d))
+            .collect()
     }
 
     /// Encodes the barcode.
@@ -187,6 +166,15 @@ impl EAN13 {
     }
 }
 
+impl FixedLenChecksummed for EAN13 {
+    const PAYLOAD_LEN: usize = 12;
+    const EVEN_START: bool = true;
+
+    fn from_digits(digits: Vec<u8>) -> Self {
+        Self(digits)
+    }
+}
+
 impl Parse for EAN13 {
     /// Returns the valid length of data acceptable in this type of barcode.
     fn valid_len() -> Range<usize> {
@@ -202,16 +190,7 @@ impl Parse for EAN13 {
 mod tests {
     use crate::error::Error;
     use crate::sym::ean13::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v
-            .iter()
-            .map(|d| char::from_digit(u32::from(*d), 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn new_ean13() {

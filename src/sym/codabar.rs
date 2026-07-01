@@ -7,7 +7,7 @@
 //! Barcodes of this variant should start and end with either A, B, C, or D depending on
 //! the industry.
 
-use super::helpers::{vec, Vec};
+use super::helpers::Vec;
 use crate::error::{Error, Result};
 use crate::sym::Parse;
 use core::ops::Range;
@@ -37,28 +37,28 @@ enum Unit {
 }
 
 impl Unit {
-    fn lookup(self) -> Vec<u8> {
+    const fn pattern(self) -> &'static [u8] {
         match self {
-            Self::Zero => vec![1, 0, 1, 0, 1, 0, 0, 1, 1],
-            Self::One => vec![1, 0, 1, 0, 1, 1, 0, 0, 1],
-            Self::Two => vec![1, 0, 1, 0, 0, 1, 0, 1, 1],
-            Self::Three => vec![1, 1, 0, 0, 1, 0, 1, 0, 1],
-            Self::Four => vec![1, 0, 1, 1, 0, 1, 0, 0, 1],
-            Self::Five => vec![1, 1, 0, 1, 0, 1, 0, 0, 1],
-            Self::Six => vec![1, 0, 0, 1, 0, 1, 0, 1, 1],
-            Self::Seven => vec![1, 0, 0, 1, 0, 1, 1, 0, 1],
-            Self::Eight => vec![1, 0, 0, 1, 1, 0, 1, 0, 1],
-            Self::Nine => vec![1, 1, 0, 1, 0, 0, 1, 0, 1],
-            Self::Dash => vec![1, 0, 1, 0, 0, 1, 1, 0, 1],
-            Self::Dollar => vec![1, 0, 1, 1, 0, 0, 1, 0, 1],
-            Self::Colon => vec![1, 1, 0, 1, 0, 1, 1, 0, 1, 1],
-            Self::Slash => vec![1, 1, 0, 1, 1, 0, 1, 0, 1, 1],
-            Self::Point => vec![1, 1, 0, 1, 1, 0, 1, 1, 0, 1],
-            Self::Plus => vec![1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
-            Self::A => vec![1, 0, 1, 1, 0, 0, 1, 0, 0, 1],
-            Self::B => vec![1, 0, 1, 0, 0, 1, 0, 0, 1, 1],
-            Self::C => vec![1, 0, 0, 1, 0, 0, 1, 0, 1, 1],
-            Self::D => vec![1, 0, 1, 0, 0, 1, 1, 0, 0, 1],
+            Self::Zero => &[1, 0, 1, 0, 1, 0, 0, 1, 1],
+            Self::One => &[1, 0, 1, 0, 1, 1, 0, 0, 1],
+            Self::Two => &[1, 0, 1, 0, 0, 1, 0, 1, 1],
+            Self::Three => &[1, 1, 0, 0, 1, 0, 1, 0, 1],
+            Self::Four => &[1, 0, 1, 1, 0, 1, 0, 0, 1],
+            Self::Five => &[1, 1, 0, 1, 0, 1, 0, 0, 1],
+            Self::Six => &[1, 0, 0, 1, 0, 1, 0, 1, 1],
+            Self::Seven => &[1, 0, 0, 1, 0, 1, 1, 0, 1],
+            Self::Eight => &[1, 0, 0, 1, 1, 0, 1, 0, 1],
+            Self::Nine => &[1, 1, 0, 1, 0, 0, 1, 0, 1],
+            Self::Dash => &[1, 0, 1, 0, 0, 1, 1, 0, 1],
+            Self::Dollar => &[1, 0, 1, 1, 0, 0, 1, 0, 1],
+            Self::Colon => &[1, 1, 0, 1, 0, 1, 1, 0, 1, 1],
+            Self::Slash => &[1, 1, 0, 1, 1, 0, 1, 0, 1, 1],
+            Self::Point => &[1, 1, 0, 1, 1, 0, 1, 1, 0, 1],
+            Self::Plus => &[1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
+            Self::A => &[1, 0, 1, 1, 0, 0, 1, 0, 0, 1],
+            Self::B => &[1, 0, 1, 0, 0, 1, 0, 0, 1, 1],
+            Self::C => &[1, 0, 0, 1, 0, 0, 1, 0, 1, 1],
+            Self::D => &[1, 0, 1, 0, 0, 1, 1, 0, 0, 1],
         }
     }
 
@@ -110,12 +110,14 @@ impl Codabar {
     /// Returns a Vec<u8> of binary digits.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut enc: Vec<u8> = vec![];
+        let last = self.0.len() - 1;
+        let total = self.0.iter().map(|u| u.pattern().len()).sum::<usize>() + last;
+        let mut enc: Vec<u8> = Vec::with_capacity(total);
 
         for (i, u) in self.0.iter().enumerate() {
-            enc.extend(u.lookup().iter().copied());
+            enc.extend_from_slice(u.pattern());
 
-            if i < self.0.len() - 1 {
+            if i < last {
                 enc.push(0);
             }
         }
@@ -143,18 +145,10 @@ impl Parse for Codabar {
 }
 
 #[cfg(test)]
-#[allow(clippy::cast_lossless)]
 mod tests {
     use crate::error::Error;
     use crate::sym::codabar::*;
-    #[cfg(not(feature = "std"))]
-    use alloc::string::String;
-    use core::char;
-
-    fn collapse_vec(v: &[u8]) -> String {
-        let chars = v.iter().map(|d| char::from_digit(*d as u32, 10).unwrap());
-        chars.collect()
-    }
+    use crate::sym::helpers::collapse_vec;
 
     #[test]
     fn invalid_length_codabar() {
