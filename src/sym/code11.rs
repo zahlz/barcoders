@@ -27,8 +27,6 @@ const CHARS: [(char, &[u8]); 11] = [
     ('-', &[1, 0, 1, 1, 0, 1]),
 ];
 
-const VALID_CHARS: [char; 11] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-'];
-
 // Code11 barcodes must start and end with a special character.
 const GUARD: [u8; 7] = [1, 0, 1, 1, 0, 0, 1];
 const SEPARATOR: [u8; 1] = [0];
@@ -132,7 +130,7 @@ impl Parse for Code11 {
 
     /// Returns the set of valid characters allowed in this type of barcode.
     fn is_valid_char(c: char) -> bool {
-        VALID_CHARS.contains(&c)
+        CHARS.iter().any(|(ch, _)| *ch == c)
     }
 }
 

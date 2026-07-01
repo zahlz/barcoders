@@ -11,101 +11,51 @@ use super::helpers::Vec;
 use crate::error::{Error, Result};
 use crate::sym::Parse;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Unit {
-    Zero,
-    One,
-    Two,
-    Three,
-    Four,
-    Five,
-    Six,
-    Seven,
-    Eight,
-    Nine,
-    Dash,
-    Dollar,
-    Colon,
-    Slash,
-    Point,
-    Plus,
-    A,
-    B,
-    C,
-    D,
-}
-const VALID_CHARS: [char; 20] = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '/', '.', ':', '+', '$', 'A', 'B', 'C',
-    'D',
-];
-impl Unit {
-    const fn pattern(self) -> &'static [u8] {
-        match self {
-            Self::Zero => &[1, 0, 1, 0, 1, 0, 0, 1, 1],
-            Self::One => &[1, 0, 1, 0, 1, 1, 0, 0, 1],
-            Self::Two => &[1, 0, 1, 0, 0, 1, 0, 1, 1],
-            Self::Three => &[1, 1, 0, 0, 1, 0, 1, 0, 1],
-            Self::Four => &[1, 0, 1, 1, 0, 1, 0, 0, 1],
-            Self::Five => &[1, 1, 0, 1, 0, 1, 0, 0, 1],
-            Self::Six => &[1, 0, 0, 1, 0, 1, 0, 1, 1],
-            Self::Seven => &[1, 0, 0, 1, 0, 1, 1, 0, 1],
-            Self::Eight => &[1, 0, 0, 1, 1, 0, 1, 0, 1],
-            Self::Nine => &[1, 1, 0, 1, 0, 0, 1, 0, 1],
-            Self::Dash => &[1, 0, 1, 0, 0, 1, 1, 0, 1],
-            Self::Dollar => &[1, 0, 1, 1, 0, 0, 1, 0, 1],
-            Self::Colon => &[1, 1, 0, 1, 0, 1, 1, 0, 1, 1],
-            Self::Slash => &[1, 1, 0, 1, 1, 0, 1, 0, 1, 1],
-            Self::Point => &[1, 1, 0, 1, 1, 0, 1, 1, 0, 1],
-            Self::Plus => &[1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1],
-            Self::A => &[1, 0, 1, 1, 0, 0, 1, 0, 0, 1],
-            Self::B => &[1, 0, 1, 0, 0, 1, 0, 0, 1, 1],
-            Self::C => &[1, 0, 0, 1, 0, 0, 1, 0, 1, 1],
-            Self::D => &[1, 0, 1, 0, 0, 1, 1, 0, 0, 1],
-        }
-    }
+/// The Codabar barcode type.
+///
+/// The payload is stored as the resolved bit-pattern for each character so that encoding is a
+/// direct copy rather than a per-symbol lookup.
+#[derive(Debug)]
+pub struct Codabar(Vec<&'static [u8]>);
 
-    const fn from_char(c: char) -> Option<Self> {
+impl Codabar {
+    /// Maps a character to its Codabar bit-pattern, or `None` if it is not encodable.
+    /// This is the single source of truth for both the valid alphabet and the encodings.
+    const fn char_pattern(c: char) -> Option<&'static [u8]> {
         match c {
-            '0' => Some(Self::Zero),
-            '1' => Some(Self::One),
-            '2' => Some(Self::Two),
-            '3' => Some(Self::Three),
-            '4' => Some(Self::Four),
-            '5' => Some(Self::Five),
-            '6' => Some(Self::Six),
-            '7' => Some(Self::Seven),
-            '8' => Some(Self::Eight),
-            '9' => Some(Self::Nine),
-            '-' => Some(Self::Dash),
-            '$' => Some(Self::Dollar),
-            '/' => Some(Self::Slash),
-            ':' => Some(Self::Colon),
-            '.' => Some(Self::Point),
-            '+' => Some(Self::Plus),
-            'A' => Some(Self::A),
-            'B' => Some(Self::B),
-            'C' => Some(Self::C),
-            'D' => Some(Self::D),
+            '0' => Some(&[1, 0, 1, 0, 1, 0, 0, 1, 1]),
+            '1' => Some(&[1, 0, 1, 0, 1, 1, 0, 0, 1]),
+            '2' => Some(&[1, 0, 1, 0, 0, 1, 0, 1, 1]),
+            '3' => Some(&[1, 1, 0, 0, 1, 0, 1, 0, 1]),
+            '4' => Some(&[1, 0, 1, 1, 0, 1, 0, 0, 1]),
+            '5' => Some(&[1, 1, 0, 1, 0, 1, 0, 0, 1]),
+            '6' => Some(&[1, 0, 0, 1, 0, 1, 0, 1, 1]),
+            '7' => Some(&[1, 0, 0, 1, 0, 1, 1, 0, 1]),
+            '8' => Some(&[1, 0, 0, 1, 1, 0, 1, 0, 1]),
+            '9' => Some(&[1, 1, 0, 1, 0, 0, 1, 0, 1]),
+            '-' => Some(&[1, 0, 1, 0, 0, 1, 1, 0, 1]),
+            '$' => Some(&[1, 0, 1, 1, 0, 0, 1, 0, 1]),
+            ':' => Some(&[1, 1, 0, 1, 0, 1, 1, 0, 1, 1]),
+            '/' => Some(&[1, 1, 0, 1, 1, 0, 1, 0, 1, 1]),
+            '.' => Some(&[1, 1, 0, 1, 1, 0, 1, 1, 0, 1]),
+            '+' => Some(&[1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1]),
+            'A' => Some(&[1, 0, 1, 1, 0, 0, 1, 0, 0, 1]),
+            'B' => Some(&[1, 0, 1, 0, 0, 1, 0, 0, 1, 1]),
+            'C' => Some(&[1, 0, 0, 1, 0, 0, 1, 0, 1, 1]),
+            'D' => Some(&[1, 0, 1, 0, 0, 1, 1, 0, 0, 1]),
             _ => None,
         }
     }
-}
 
-/// The Codabar barcode type.
-#[derive(Debug)]
-pub struct Codabar(Vec<Unit>);
-
-impl Codabar {
     /// Creates a new barcode.
     /// Returns Result<Codabar, Error> indicating parse success.
     pub fn new<T: AsRef<str>>(data: T) -> Result<Self> {
-        let d = Self::parse(data.as_ref())?;
-        let units = d
+        let patterns = Self::parse(data.as_ref())?
             .chars()
-            .map(|c| Unit::from_char(c).ok_or(Error::Character))
-            .collect::<Result<Vec<Unit>>>()?;
+            .map(|c| Self::char_pattern(c).ok_or(Error::Character))
+            .collect::<Result<Vec<_>>>()?;
 
-        Ok(Self(units))
+        Ok(Self(patterns))
     }
 
     /// Encodes the barcode.
@@ -113,11 +63,11 @@ impl Codabar {
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let last = self.0.len() - 1;
-        let total = self.0.iter().map(|u| u.pattern().len()).sum::<usize>() + last;
+        let total = self.0.iter().map(|p| p.len()).sum::<usize>() + last;
         let mut enc: Vec<u8> = Vec::with_capacity(total);
 
-        for (i, u) in self.0.iter().enumerate() {
-            enc.extend_from_slice(u.pattern());
+        for (i, &pattern) in self.0.iter().enumerate() {
+            enc.extend_from_slice(pattern);
 
             if i < last {
                 enc.push(0);
@@ -132,9 +82,9 @@ impl Parse for Codabar {
     const MIN_LEN: usize = 1;
     const MAX_LEN: usize = 256;
 
-    /// Returns the set of valid characters allowed in this type of barcode.
+    /// A character is valid iff it has a Codabar encoding.
     fn is_valid_char(c: char) -> bool {
-        VALID_CHARS.contains(&c)
+        Self::char_pattern(c).is_some()
     }
 }
 
